@@ -14,7 +14,7 @@ Projeto da disciplina de Deep Learning (UFRN). O desenho completo está em [docs
 ## Arquitetura
 
 ```
-Foto ──► Qwen3.5-35B-A3B (LEITOR, congelado) ──► rascunho LaTeX ──► [Trabalho 2: revisor 2B treinado] ──► LaTeX final
+Foto ──► Qwen3.5-35B-A3B no Ollama (LEITOR, congelado) ──► rascunho LaTeX ──► [Trabalho 2: revisor 2B treinado] ──► LaTeX final
               ▲                                       │
               └──── erro do compilador (pipeline 2) ◄─┘  Validador (JUIZ, código sem IA)
 ```
@@ -28,6 +28,8 @@ Foto ──► Qwen3.5-35B-A3B (LEITOR, congelado) ──► rascunho LaTeX ─�
 
 Cada pipeline muda **uma única coisa** em relação ao anterior, e todos partem do **mesmo rascunho** do leitor.
 
+O leitor é usado como seria usado na prática: **um servidor Ollama num contêiner, com a porta aberta**, e o projeto como cliente HTTP. **Prompt fixo + imagem → LaTeX.** Os scripts não carregam pesos nem dependem de torch; a versão do Ollama, a tag e o digest do modelo ficam gravados em cada execução.
+
 ## Arquivos
 
 | Arquivo | Papel |
@@ -35,11 +37,12 @@ Cada pipeline muda **uma única coisa** em relação ao anterior, e todos partem
 | `normalizador.py` | Tokenização LaTeX, divisão em linhas lógicas e equivalências de **notação** (nunca de conteúdo, nunca dentro de `\text{}`), aplicadas igualmente a rótulos e saídas |
 | `validador.py` | Compilação (pdflatex ou KaTeX) com a mensagem de erro, fidelidade por tokens (CER, acerto exato) e a nota do Trabalho 2. Na linha de comando, checa se todos os rótulos compilam |
 | `preparar_dataset.py` | JSON do Label Studio → recortes em ordem de leitura + manifesto (prefixo do nome removido, % → pixels, duplicatas, agrupamento por questão; preserva campos do anotador) |
-| `leitor.py` | O leitor com três backends: `transformers` (padrão no NPAD), `openai` (servidor vLLM/compatível) e `simulado` (sem GPU, para testar o encanamento) |
+| `leitor.py` | Cliente do Ollama (`POST /api/chat`, imagens em base64, `think` ligado/desligado, temperatura 0) e um leitor `simulado` (sem servidor, para testar o encanamento) |
 | `gerar_rascunhos.py` | **Pipeline 1**: Qwen em lote, uma predição por linha, retomável; mede a taxa de compilação |
 | `loop_validador.py` | **Pipeline 2**: novas tentativas a partir dos mesmos rascunhos do pipeline 1 |
 | `avaliar.py` | Métricas por amostra e por linha, emparelhamento ótimo de linhas, ordem, sobrecorreção, McNemar exato, relatórios por subgrupo, custo |
-| `fumaca_qwen.py` | Teste de fumaça do leitor: carga, memória, tempo, várias imagens, raciocínio |
+| `fumaca_qwen.py` | Teste de fumaça do leitor: servidor responde, tempo, determinismo, várias imagens, raciocínio, prompt fixo compila |
+| `servidor/subir_ollama.sh` | Sobe o Ollama (versão fixada) com Docker ou Apptainer, porta 11434 |
 | `prompts/` | Prompts versionados; `congelados.txt` lista os sha256 autorizados no teste |
 | `npad/` | Scripts SLURM e ambiente do NPAD ([docs/npad.md](docs/npad.md)) |
 | `ferramentas/` | Interface do Label Studio e validador KaTeX (node) |
@@ -60,7 +63,14 @@ python preparar_dataset.py export_label_studio.json     # recortes + dataset/man
 python validador.py dataset/rotulos/*.tex                # todo rótulo compila?
 ```
 
-**NPAD (leitor):** ver [docs/npad.md](docs/npad.md).
+**Leitor:** com um servidor Ollama no ar (`bash servidor/subir_ollama.sh` e `ollama pull qwen3.5:35b-a3b`):
+
+```bash
+python fumaca_qwen.py --url http://HOST:11434
+python gerar_rascunhos.py --split dev --saida predicoes/dev_v1_p1 --url http://HOST:11434
+```
+
+**NPAD:** o job sobe o Ollama no nó via Apptainer; ver [docs/npad.md](docs/npad.md).
 
 ```bash
 SPLIT=dev NOME=dev_v1 sbatch npad/pipeline.sbatch        # pipelines 1 e 2

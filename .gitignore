@@ -46,3 +46,9 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# servidor Ollama
+*.sif
+ollama.pid
+ollama_serve.log
+fumaca/

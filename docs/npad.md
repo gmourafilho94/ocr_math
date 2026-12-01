@@ -2,35 +2,49 @@
 
 O que já se sabe (aprendido no projeto [cnn_vs_vit](https://github.com/gmourafilho94/cnn_vs_vit), nov/2026) e os testes de fumaça que faltam para este projeto.
 
-## O que já se sabe
+## Como o leitor roda
+
+O Qwen é usado **como seria usado na prática**: um servidor Ollama num contêiner, com a porta 11434 aberta, e o projeto como cliente HTTP. Prompt fixo + imagem → LaTeX. Nenhum peso é carregado pelos scripts do projeto, e o venv do cliente não tem torch.
+
+```
+[job SLURM no gpunode]                                   [qualquer lugar]
+apptainer exec --nv ollama.sif ollama serve  <── HTTP ──  gerar_rascunhos.py / loop_validador.py
+  qwen3.5:35b-a3b (pesos em ~/ollama_modelos)   :11434     (OLLAMA_URL)
+```
+
+- No NPAD não há Docker (sem root); o **Apptainer** roda a mesma imagem `ollama/ollama`. Fora do NPAD, `servidor/subir_ollama.sh` usa Docker.
+- `npad/ambiente.sh` sobe o servidor dentro do job e derruba no fim. Se `OLLAMA_URL` já apontar para um servidor (outro nó, outra máquina), usa esse.
+- **Versão do Ollama fixada** (`OLLAMA_VERSAO`, hoje 0.40.19) e **digest do modelo** gravado no meta de cada execução: a tag `qwen3.5:35b-a3b` pode mudar de conteúdo.
+- **Determinismo:** `temperature 0`, `seed` fixa e `OLLAMA_NUM_PARALLEL=1` (lotes paralelos mudam a aritmética). O teste de fumaça confere se duas chamadas iguais dão a mesma saída.
+- **Contexto:** o padrão do Ollama é pequeno e, se estourar, ele corta o **início** da conversa em silêncio (some a imagem). Fixado em 32768 (`OLLAMA_CONTEXT_LENGTH` no servidor e `num_ctx` no pedido).
+
+### Driver
+
+O driver é do kernel do nó; o contêiner leva só as bibliotecas CUDA. O Ollama traz as próprias bibliotecas e tem runner para CUDA 12, que deve funcionar com o driver 560.35 (CUDA 12.6) — a confirmar no teste 6. Se precisar de driver mais novo, ele pode ser atualizado no nó.
+
+### Quantização
+
+| Tag | Pesos | Observação |
+|---|---|---|
+| `qwen3.5:35b-a3b` | ~22 GB, Q4_K_M | padrão do Ollama |
+| `qwen3.5:35b-a3b-q8_0` | ~37 GB | |
+| `qwen3.5:35b-a3b-bf16` | ~72 GB | o modelo sem quantizar; aperta a cota da home |
+
+A tag escolhida é **o modelo avaliado**: escolher no início e não trocar no meio.
+
+## O que já se sabe do NPAD
 
 | Item | Valor | Consequência aqui |
 |---|---|---|
-| Partição usada | `gpu-4-h200` (gpunode5: 2× Xeon Gold 6548N, 4× **H200 141 GB**, 700 W). A `gpu-8-h100` estava em manutenção | O Qwen3.5-35B-A3B em bf16 (~72 GB de pesos) cabe numa H200 só |
+| Partição usada | `gpu-4-h200` (gpunode5: 2× Xeon Gold 6548N, 4× **H200 141 GB**, 700 W). A `gpu-8-h100` estava em manutenção | Qualquer quantização cabe numa placa |
 | Limite de tempo | 5 dias por job (gpu-8-h100); conferir a h200 com `sinfo -p gpu-4-h200` | Folgado; as predições são gravadas uma a uma mesmo assim |
-| Sistema | RHEL 8, `python3` = 3.6 | Ambiente pelo **uv** com Python 3.12 |
-| Driver NVIDIA | 560.35.03 → CUDA até **12.6** | `torch==2.14.1+cu126` (o mais novo para cu126). Ver vLLM abaixo |
-| Instalação | `uv pip install -r requirements-gpu.txt --index-strategy unsafe-best-match` | Sem o `--index-strategy`, o uv para no PyPI e não acha o `+cu126` |
-| Cota da home | **100 GB** (flexível) | Pesos bf16 ~72 GB + venv ~6 GB + cache do uv. **Ver disco abaixo** |
+| Sistema | RHEL 8, `python3` = 3.6 | Cliente com **uv** e Python 3.12 |
+| Cota da home | **100 GB** (flexível) | Imagem do Ollama (~3 GB) + pesos (22–72 GB). Conferir o que sobrou do cnn_vs_vit (`.npy` de 79 GB, dataset de 13,5 GB) |
 | Logs | `mkdir -p logs` **antes** do `sbatch` | O SLURM abre o arquivo de saída antes de o script rodar |
-| `$0` no sbatch | é uma cópia no spool | Não usar `cd $(dirname $0)`: submeter da raiz do repositório |
-| Contabilidade | `sacct` funciona (`ConsumedEnergyRaw` é do nó inteiro) | Horas de GPU por job: `sacct -j JOB --format=JobID,Elapsed,AllocTRES%60,State` |
-| Nó compartilhado | outros jobs no mesmo nó | Tempo por amostra pode variar; registrar o nó e o `squeue` se for comparar latência |
+| `$0` no sbatch | é uma cópia no spool | Submeter da raiz do repositório |
+| Contabilidade | `sacct` funciona | Horas de GPU por job: `sacct -j JOB --format=JobID,Elapsed,AllocTRES%60,State` |
+| Nó compartilhado | outros jobs no mesmo nó | Tempo por amostra pode variar |
 | Sessão de acesso | ~30 min por sessão | Preparar comandos antes; `rsync` numa sessão só |
-
-### vLLM × transformers
-
-O `vllm` 0.34 (atual) fixa `torch==2.14.0` do PyPI, compilado para um CUDA mais novo que o 12.6 do driver. Por isso o backend padrão é o **`transformers` no próprio processo** (`--backend transformers`), que roda com o torch cu126. Para ~100 amostras é suficiente.
-
-Se a latência incomodar, testar o vLLM num venv separado (`--backend openai --url http://localhost:8000/v1`, com `vllm serve` no mesmo job). Previsão a anotar antes: o import do vLLM falha com erro de versão de CUDA/driver?
-
-### Disco
-
-Os pesos bf16 (~72 GB) não cabem com folga na cota de 100 GB, ainda mais se sobrar algo do `cnn_vs_vit` (o `.npy` de 79 GB e o dataset de 13,5 GB). Opções, em ordem:
-
-1. Descobrir o *scratch* (item 4 abaixo) e pôr os pesos lá: `MODELO=/scratch/.../Qwen3.5-35B-A3B`.
-2. Limpar a home: `du -sh ~/* ~/.cache/*`; apagar o `geonamebase_prep`/`geobase_dataset` do cnn_vs_vit (há cópia local e no Hugging Face) e `uv cache clean`.
-3. Usar `Qwen/Qwen3.5-35B-A3B-FP8` (~37 GB). Muda o modelo avaliado: só como último recurso, e registrar.
 
 ## Testes de fumaça (do menor ao maior)
 
@@ -40,39 +54,37 @@ Anote a **previsão antes** de cada teste e o resultado depois.
 |---|---|---|---|---|
 | 1 | Documentação | npad.ufrn.br: jobs, partições, limites, cotas, scratch | | |
 | 2 | GPU e memória | `sinfo -p gpu-4-h200 -o "%P %l %G %N"` e `sinfo -s` | | |
-| 3 | Ambiente | uv + `requirements-gpu.txt`; `python -c "import torch, transformers; print(torch.cuda.is_available())"` num job interativo | | |
+| 3 | Apptainer e imagem | `apptainer --version`; `apptainer pull ~/ollama_0.40.19.sif docker://ollama/ollama:0.40.19` no nó de login | | |
 | 4 | Disco | `quota -s` (ou `lfs quota`), `df -h ~ /scratch*`, `du -sh ~/*` | | |
 | 5 | Internet no nó de computação | `srun -p gpu-4-h200 --gres=gpu:1 -t 5 curl -sI https://huggingface.co \| head -1` | | |
-| 6 | Qwen: carga, 1 imagem, várias imagens, raciocínio | `sbatch npad/fumaca.sbatch` → `fumaca_<job>/fumaca.json` | | |
+| 6 | Ollama no nó + Qwen: carga, 1 imagem, determinismo, várias imagens, raciocínio, prompt fixo | `sbatch npad/fumaca.sbatch` → `fumaca_<job>/fumaca.json` e `logs/ollama_<job>.log` (qual runner CUDA ele escolheu?) | | |
 | 7 | Lote mínimo + histórico | `EXTRA="--limite 3" SPLIT=dev NOME=fumaca sbatch npad/pipeline.sbatch`; depois `sacct -j JOB` | | |
 | 8 | Compilador no nó | `pdflatex --version` dentro de um job (TinyTeX abaixo) | | |
 
-No teste 6, olhar no `fumaca.json`: `carga_s`, `memoria_apos_carga_gb`, `segundos` e `tokens_por_s` de cada caso, se a resposta de `duas_imagens` cita as **duas** imagens, e quantos tokens o modo de raciocínio gasta.
+No teste 6, olhar no `fumaca.json`: `segundos_carga` da primeira chamada, `segundos` e `tokens_por_s` de cada caso, `deterministico`, se a resposta de `duas_imagens` cita as **duas** imagens, quantos tokens o raciocínio gasta e se o `prompt_fixo` compila. No log do Ollama: se usou a GPU (e não a CPU) e quanta memória ocupou.
 
 ## Preparação (nó de login)
 
 ```bash
-# 1. código
+# 1. código e cliente (Python 3.12 pelo uv; sem torch)
 git clone https://github.com/gmourafilho94/ocr_math.git ~/ocr_math && cd ~/ocr_math
-
-# 2. ambiente (Python 3.12 pelo uv)
 curl -LsSf https://astral.sh/uv/install.sh | sh && source ~/.bashrc
-uv venv -p 3.12 .venv && source .venv/bin/activate
-uv pip install -r requirements-gpu.txt --index-strategy unsafe-best-match
-uv cache clean
+uv venv -p 3.12 .venv && uv pip install -r requirements.txt
+
+# 2. imagem do Ollama (versão fixada)
+apptainer pull ~/ollama_0.40.19.sif docker://ollama/ollama:0.40.19
 
 # 3. pesos (no nó de login: os de computação provavelmente não têm internet)
-hf download Qwen/Qwen3.5-35B-A3B --local-dir ~/modelos/Qwen3.5-35B-A3B   # ou no scratch: MODELO=...
+OLLAMA_MODELS=~/ollama_modelos apptainer exec ~/ollama_0.40.19.sif ollama serve &   # sem GPU, só para baixar
+apptainer exec ~/ollama_0.40.19.sif ollama pull qwen3.5:35b-a3b
+kill %1
 
 # 4. compilador do validador: TinyTeX na home (~250 MB, sem root)
 curl -sL "https://yihui.org/tinytex/install-bin-unix.sh" | sh
-~/.TinyTeX/bin/*/tlmgr install amsmath amsfonts   # se o validador acusar pacote faltando
 
 # 5. dataset (do computador local; só páginas anonimizadas)
 #    rsync -a -e "ssh -p $NPAD_PORT" dataset/ $NPAD_USER@$NPAD_HOST:~/ocr_math/dataset/
 ```
-
-Os `.sbatch` carregam `npad/ambiente.sh`: venv, caminho do modelo (`MODELO`), TinyTeX no `PATH` e `HF_HUB_OFFLINE=1`.
 
 ## Rodando
 

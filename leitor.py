@@ -1,22 +1,19 @@
 """O LEITOR: Qwen3.5-35B-A3B congelado, o único componente que vê a imagem.
 
-Três backends com a mesma interface `gerar(conversa) -> Resposta`:
+O modelo é usado como seria usado na prática: um servidor Ollama (contêiner com a porta aberta)
+e um cliente HTTP. Prompt fixo + imagem -> LaTeX. Nada de pesos carregados neste processo.
 
-    transformers  carrega o modelo no próprio processo (padrão no NPAD: roda com o torch cu126
-                  que o driver 560 dos nós aceita)
-    openai        qualquer servidor compatível com a API da OpenAI (vllm serve, transformers serve);
-                  útil se o vLLM rodar no NPAD (ver docs/npad.md)
-    simulado      sem modelo: devolve o próprio rótulo, às vezes com um erro de sintaxe, para
-                  testar o encanamento (pipelines 1 e 2, avaliação) numa máquina sem GPU
+    ollama     cliente da API nativa do Ollama (POST /api/chat), padrão
+    simulado   sem servidor: devolve o próprio rótulo, às vezes com um erro de sintaxe, para
+               testar o encanamento (pipelines 1 e 2, avaliação) sem GPU
 
 Uma conversa é uma lista de turnos {"papel": "usuario"|"assistente", "imagens": [...], "texto": str}.
-No pipeline 2, a nova tentativa é a mesma conversa com mais dois turnos: a resposta anterior do
-leitor e a mensagem de erro do validador. A foto continua no primeiro turno.
+Pipeline 1: um turno só (prompt fixo + recortes). Pipeline 2: a mesma conversa com mais dois
+turnos, a resposta anterior e a mensagem de erro do validador; a foto continua no primeiro turno.
 """
 
 import base64
 import hashlib
-import io
 import json
 import re
 import time
@@ -28,7 +25,7 @@ from pathlib import Path
 @dataclass
 class Resposta:
     texto: str                    # resposta final (sem o raciocínio)
-    raciocinio: str = ""          # conteúdo de <think>…</think>, se houver
+    raciocinio: str = ""
     tokens_entrada: int = 0
     tokens_saida: int = 0
     segundos: float = 0.0
@@ -53,107 +50,69 @@ def separar_raciocinio(texto: str) -> tuple[str, str]:
     return texto.strip(), ""
 
 
-# ------------------------------------------------------------------ transformers
+def _http(url: str, corpo: dict | None = None, timeout: int = 1800) -> dict:
+    dados = json.dumps(corpo).encode() if corpo is not None else None
+    req = urllib.request.Request(url, data=dados, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
 
-class LeitorTransformers:
-    def __init__(self, modelo: str, raciocinio: bool = False, max_tokens: int = 4096,
-                 max_pixels: int | None = None, amostrar: bool = False, seed: int = 0):
-        import torch
-        from transformers import AutoModelForImageTextToText, AutoProcessor
-        self.torch = torch
-        self.raciocinio, self.max_tokens, self.amostrar, self.seed = raciocinio, max_tokens, amostrar, seed
-        kw = {"max_pixels": max_pixels} if max_pixels else {}
-        t0 = time.perf_counter()
-        self.processor = AutoProcessor.from_pretrained(modelo, **kw)
-        self.model = AutoModelForImageTextToText.from_pretrained(
-            modelo, dtype=torch.bfloat16, device_map="auto")
-        self.model.eval()
-        self.segundos_carga = time.perf_counter() - t0
-        self.descricao = {"backend": "transformers", "modelo": modelo, "raciocinio": raciocinio,
-                          "max_tokens": max_tokens, "max_pixels": max_pixels, "amostrar": amostrar,
-                          "seed": seed, "segundos_carga": round(self.segundos_carga, 1),
-                          "transformers": __import__("transformers").__version__,
-                          "torch": torch.__version__}
 
-    def _mensagens(self, conversa):
-        from PIL import Image
-        msgs = []
-        for turno in conversa:
-            papel = "user" if turno["papel"] == "usuario" else "assistant"
-            conteudo = [{"type": "image", "image": Image.open(p).convert("RGB")} for p in turno.get("imagens", [])]
-            conteudo.append({"type": "text", "text": turno["texto"]})
-            msgs.append({"role": papel, "content": conteudo})
-        return msgs
+# ------------------------------------------------------------------ Ollama
+
+class LeitorOllama:
+    """Cliente do Ollama. Decodificação gulosa (temperature 0) e seed fixa por padrão.
+
+    num_ctx: o padrão do Ollama é pequeno; imagens + prompt + raciocínio estouram fácil e o
+    Ollama corta o INÍCIO da conversa em silêncio (some a imagem). Por isso é fixado aqui e
+    `prompt_eval_count` é gravado em toda predição para conferir.
+    """
+
+    def __init__(self, modelo: str = "qwen3.5:35b-a3b", url: str = "http://localhost:11434",
+                 raciocinio: bool = False, max_tokens: int = 4096, num_ctx: int = 32768,
+                 amostrar: bool = False, seed: int = 0):
+        self.modelo, self.url = modelo, url.rstrip("/")
+        self.raciocinio, self.max_tokens, self.num_ctx = raciocinio, max_tokens, num_ctx
+        self.amostrar, self.seed = amostrar, seed
+        self.descricao = {"backend": "ollama", "modelo": modelo, "url": self.url, "raciocinio": raciocinio,
+                          "max_tokens": max_tokens, "num_ctx": num_ctx, "amostrar": amostrar, "seed": seed,
+                          **self._identificar()}
+
+    def _identificar(self) -> dict:
+        """Versão do servidor e digest do modelo: o 'qwen3.5:35b-a3b' de hoje pode não ser o de amanhã."""
+        try:
+            versao = _http(self.url + "/api/version", timeout=10).get("version")
+            for m in _http(self.url + "/api/tags", timeout=10).get("models", []):
+                if m.get("name") == self.modelo or m.get("model") == self.modelo:
+                    d = m.get("details", {})
+                    return {"ollama": versao, "digest": m.get("digest"),
+                            "quantizacao": d.get("quantization_level"), "parametros": d.get("parameter_size")}
+            return {"ollama": versao, "digest": None, "aviso": f"{self.modelo} não está no servidor (ollama pull)"}
+        except OSError as e:
+            raise SystemExit(f"servidor Ollama inacessível em {self.url}: {e}")
 
     def gerar(self, conversa, amostra: dict | None = None) -> Resposta:
-        torch = self.torch
-        entradas = self.processor.apply_chat_template(
-            self._mensagens(conversa), tokenize=True, add_generation_prompt=True,
-            return_dict=True, return_tensors="pt", enable_thinking=self.raciocinio,
-        ).to(self.model.device)
-        n_in = entradas["input_ids"].shape[1]
-        gen = {"max_new_tokens": self.max_tokens, "do_sample": self.amostrar}
+        msgs = []
+        for turno in conversa:
+            m = {"role": "user" if turno["papel"] == "usuario" else "assistant", "content": turno["texto"]}
+            if turno.get("imagens"):
+                m["images"] = [base64.b64encode(Path(p).read_bytes()).decode() for p in turno["imagens"]]
+            msgs.append(m)
+        opcoes = {"num_predict": self.max_tokens, "num_ctx": self.num_ctx, "seed": self.seed}
         if self.amostrar:  # valores recomendados no cartão do modelo
-            torch.manual_seed(self.seed)
-            gen.update(temperature=1.0 if self.raciocinio else 0.7,
-                       top_p=0.95 if self.raciocinio else 0.8, top_k=20)
-        torch.cuda.synchronize()
-        t0 = time.perf_counter()
-        with torch.inference_mode():
-            saida = self.model.generate(**entradas, **gen)
-        torch.cuda.synchronize()
-        seg = time.perf_counter() - t0
-        novos = saida[0, n_in:]
-        bruto = self.processor.decode(novos, skip_special_tokens=False)
-        bruto = re.sub(r"<\|im_end\|>|<\|endoftext\|>", "", bruto)
-        texto, rac = separar_raciocinio(bruto)
-        return Resposta(texto, rac, n_in, int(novos.shape[0]), seg,
-                        {"memoria_max_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
-                         "truncado": int(novos.shape[0]) >= self.max_tokens})
-
-
-# ------------------------------------------------------------------ servidor OpenAI-compatível
-
-class LeitorOpenAI:
-    def __init__(self, modelo: str, url: str = "http://localhost:8000/v1", raciocinio: bool = False,
-                 max_tokens: int = 4096, amostrar: bool = False, seed: int = 0):
-        self.modelo, self.url, self.raciocinio = modelo, url.rstrip("/"), raciocinio
-        self.max_tokens, self.amostrar, self.seed = max_tokens, amostrar, seed
-        self.descricao = {"backend": "openai", "modelo": modelo, "url": url, "raciocinio": raciocinio,
-                          "max_tokens": max_tokens, "amostrar": amostrar, "seed": seed}
-
-    @staticmethod
-    def _imagem_url(p):
-        mime = "image/png" if str(p).endswith(".png") else "image/jpeg"
-        return f"data:{mime};base64," + base64.b64encode(Path(p).read_bytes()).decode()
-
-    def gerar(self, conversa, amostra: dict | None = None) -> Resposta:
-        msgs = []
-        for turno in conversa:
-            papel = "user" if turno["papel"] == "usuario" else "assistant"
-            conteudo = [{"type": "image_url", "image_url": {"url": self._imagem_url(p)}}
-                        for p in turno.get("imagens", [])]
-            conteudo.append({"type": "text", "text": turno["texto"]})
-            msgs.append({"role": papel, "content": conteudo})
-        corpo = {"model": self.modelo, "messages": msgs, "max_tokens": self.max_tokens, "seed": self.seed,
-                 "chat_template_kwargs": {"enable_thinking": self.raciocinio}}
-        if self.amostrar:
-            corpo.update(temperature=1.0 if self.raciocinio else 0.7,
-                         top_p=0.95 if self.raciocinio else 0.8, top_k=20)
+            opcoes.update(temperature=1.0 if self.raciocinio else 0.7,
+                          top_p=0.95 if self.raciocinio else 0.8, top_k=20)
         else:
-            corpo.update(temperature=0.0)
-        req = urllib.request.Request(self.url + "/chat/completions", data=json.dumps(corpo).encode(),
-                                     headers={"Content-Type": "application/json"})
+            opcoes["temperature"] = 0
         t0 = time.perf_counter()
-        with urllib.request.urlopen(req, timeout=1800) as r:
-            d = json.load(r)
+        d = _http(self.url + "/api/chat", {"model": self.modelo, "messages": msgs, "stream": False,
+                                           "think": self.raciocinio, "options": opcoes})
         seg = time.perf_counter() - t0
-        msg = d["choices"][0]["message"]
+        msg = d.get("message", {})
         texto, rac = separar_raciocinio(msg.get("content") or "")
-        rac = msg.get("reasoning_content") or msg.get("reasoning") or rac
-        u = d.get("usage", {})
-        return Resposta(texto, rac, u.get("prompt_tokens", 0), u.get("completion_tokens", 0), seg,
-                        {"truncado": d["choices"][0].get("finish_reason") == "length"})
+        return Resposta(texto, msg.get("thinking") or rac, d.get("prompt_eval_count", 0), d.get("eval_count", 0),
+                        seg, {"truncado": d.get("done_reason") == "length",
+                              "segundos_servidor": round(d.get("total_duration", 0) / 1e9, 3),
+                              "segundos_carga": round(d.get("load_duration", 0) / 1e9, 3)})
 
 
 # ------------------------------------------------------------------ simulado
@@ -178,12 +137,9 @@ class LeitorSimulado:
 
 
 def criar_leitor(backend: str, **kw):
-    if backend == "transformers":
-        return LeitorTransformers(**{k: v for k, v in kw.items() if k in (
-            "modelo", "raciocinio", "max_tokens", "max_pixels", "amostrar", "seed")})
-    if backend == "openai":
-        return LeitorOpenAI(**{k: v for k, v in kw.items() if k in (
-            "modelo", "url", "raciocinio", "max_tokens", "amostrar", "seed")})
+    if backend == "ollama":
+        return LeitorOllama(**{k: v for k, v in kw.items() if k in (
+            "modelo", "url", "raciocinio", "max_tokens", "num_ctx", "amostrar", "seed")})
     if backend == "simulado":
         return LeitorSimulado(**kw)
     raise ValueError(backend)

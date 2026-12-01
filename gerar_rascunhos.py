@@ -1,7 +1,9 @@
 """Pipeline 1 — Qwen sozinho: a foto vira o rascunho, que é a saída final.
 
-    python gerar_rascunhos.py --split dev --saida predicoes/dev_p1_sem_rac \\
-        --backend transformers --modelo ~/modelos/Qwen3.5-35B-A3B [--raciocinio]
+    python gerar_rascunhos.py --split dev --saida predicoes/dev_p1 [--raciocinio] \\
+        [--url http://HOST:11434] [--modelo qwen3.5:35b-a3b]
+
+O leitor é um servidor Ollama (docs/servidor.md): prompt fixo + recortes -> LaTeX.
 
 Grava em --saida:
     predicoes.jsonl   uma linha por amostra, gravada assim que fica pronta (retomável: amostras
@@ -18,6 +20,7 @@ partem do MESMO rascunho.
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -42,13 +45,14 @@ def args_comuns(ap):
     ap.add_argument("--amostras", nargs="*", help="só estes amostra_id")
     ap.add_argument("--limite", type=int, help="no máximo N amostras (testes de fumaça)")
     ap.add_argument("--saida", type=Path, required=True)
-    ap.add_argument("--backend", choices=["transformers", "openai", "simulado"], default="transformers")
-    ap.add_argument("--modelo", default="Qwen/Qwen3.5-35B-A3B", help="caminho local ou id no HF")
-    ap.add_argument("--url", default="http://localhost:8000/v1", help="backend openai")
-    ap.add_argument("--raciocinio", action="store_true", help="modo de raciocínio (thinking) ligado")
+    ap.add_argument("--backend", choices=["ollama", "simulado"], default="ollama")
+    ap.add_argument("--modelo", default="qwen3.5:35b-a3b", help="tag do modelo no Ollama")
+    ap.add_argument("--url", default=os.environ.get("OLLAMA_URL", "http://localhost:11434"),
+                    help="servidor Ollama (ou variável OLLAMA_URL)")
+    ap.add_argument("--raciocinio", action="store_true", help="modo de raciocínio (think) ligado")
     ap.add_argument("--max-tokens", type=int, default=None,
                     help="padrão: 4096 sem raciocínio, 16384 com")
-    ap.add_argument("--max-pixels", type=int, default=None, help="limite de pixels por imagem no processador")
+    ap.add_argument("--num-ctx", type=int, default=32768, help="janela de contexto pedida ao Ollama")
     ap.add_argument("--amostrar", action="store_true", help="amostragem em vez de decodificação gulosa")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--motor", choices=["pdflatex", "katex"], default=None)
@@ -59,7 +63,7 @@ def criar(a):
     a.motor = a.motor or motor_padrao()
     dataset = a.manifesto.parent
     return dataset, criar_leitor(a.backend, modelo=a.modelo, url=a.url, raciocinio=a.raciocinio,
-                                 max_tokens=a.max_tokens, max_pixels=a.max_pixels,
+                                 max_tokens=a.max_tokens, num_ctx=a.num_ctx,
                                  amostrar=a.amostrar, seed=a.seed, dataset=dataset)
 
 

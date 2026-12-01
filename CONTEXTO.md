@@ -11,8 +11,7 @@ O usuário quer **aprender**, não só resolver: explicar o conceito antes do co
 Decisões de implementação (além do handoff):
 
 - **Scripts planos, em português**, como no cnn_vs_vit. Módulos compartilhados: `comum.py` (manifesto, predições, metadados de execução) e `leitor.py` (backends do Qwen).
-- **Backend padrão `transformers`** no próprio processo. O vLLM 0.34 fixa `torch==2.14.0` do PyPI, e o driver dos nós (560.35) só vai até CUDA 12.6 (lição do cnn_vs_vit). `requirements-gpu.txt` resolve para torch 2.14.1+cu126, torchvision 0.29.1+cu126, transformers 5.25.0 (que tem `Qwen3_5MoeForConditionalGeneration`). **Não testado numa GPU ainda.**
-- **Decodificação gulosa** por padrão (reprodutível); `--amostrar` usa os valores do cartão do modelo. O Qwen3.5 vem com raciocínio **ligado** por padrão no template: aqui o padrão é desligado, e `--raciocinio` liga (hipótese a testar: com raciocínio, sobrecorrige mais).
+- **Decodificação gulosa** (temperatura 0, seed fixa) por padrão (reprodutível); `--amostrar` usa os valores do cartão do modelo. O Qwen3.5 vem com raciocínio **ligado** por padrão no template: aqui o padrão é desligado, e `--raciocinio` liga (hipótese a testar: com raciocínio, sobrecorrige mais).
 - **O enunciado não vai para o leitor** por padrão (`--com-enunciado` existe como experimento no dev): saber a resposta certa provavelmente aumenta a sobrecorreção.
 - **Pipeline 2 parte do arquivo de predições do pipeline 1**: a primeira tentativa é literalmente a mesma. A conversa da nova tentativa é [foto + prompt] → [resposta anterior] → [erro do compilador + pedido de corrigir só a sintaxe].
 - **Gatilho extra opcional** `--gatilhos formato` (sem `align*` ou `[ilegível]` fora de `\text`), para o caso de a falha de compilação ser rara (decisão em aberto nº 2).
@@ -24,6 +23,16 @@ Decisões de implementação (além do handoff):
 - **Privacidade**: `dataset/`, imagens, predições, relatórios e logs fora do git. O rótulo do piloto não entrou no `docs/projeto.md` público.
 
 Verificado localmente: 15 testes passam (normalizador, validador com KaTeX, avaliação, e ponta a ponta: Label Studio sintético → recortes/manifesto → pipeline 1 e 2 com o leitor simulado → relatório). O caminho pdflatex do validador **não foi testado** (sem TeX instalado no WSL).
+
+## 01/12/2026: leitor via Ollama
+
+Decisão do usuário: o Qwen é usado **como seria usado na prática**, num contêiner com o Ollama e a porta aberta; o uso é simples: **prompt fixo + imagem = LaTeX**. O driver dos nós pode ser atualizado se for preciso.
+
+- `leitor.py` virou um cliente da API nativa do Ollama (`/api/chat`); saíram o backend `transformers`, o `openai` e o `requirements-gpu.txt` (o projeto não depende mais de torch).
+- `servidor/subir_ollama.sh`: Ollama 0.40.19 fixado, Docker ou Apptainer (o NPAD não tem Docker), `OLLAMA_NUM_PARALLEL=1`, contexto de 32768 (o padrão corta a conversa em silêncio), modelo sempre carregado.
+- Cada execução grava a versão do Ollama, a tag, o **digest** e a quantização do modelo.
+- Tag padrão `qwen3.5:35b-a3b` (Q4_K_M, ~22 GB); há `-q8_0` e `-bf16`. **A tag é o modelo avaliado: decidir e não trocar.**
+- O pipeline 2 continua multi-turno (prompt fixo + imagem → resposta → erro do compilador → nova resposta): é a única chamada que não é "prompt fixo + imagem".
 
 ## Próximos passos
 
@@ -39,4 +48,4 @@ Verificado localmente: 15 testes passam (normalizador, validador com KaTeX, aval
 3. Confirmar que "RFC" = revisor com SFT.
 4. Lista final das equivalências do normalizador (congelar antes da avaliação; `VERSAO_NORMALIZADOR`).
 5. Quais alunos ficam no desenvolvimento.
-6. Onde ficam os pesos no NPAD (scratch × home × FP8).
+6. Quantização do leitor: `q4` (padrão do Ollama), `q8_0` ou `bf16`.

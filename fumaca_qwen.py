@@ -1,24 +1,28 @@
-"""Teste de fumaça do leitor (item 6 de docs/npad.md): carga, memória, tempo, várias imagens.
+"""Teste de fumaça do leitor: o servidor Ollama responde, lê uma e várias imagens, quanto demora.
 
-    python fumaca_qwen.py --modelo ~/modelos/Qwen3.5-35B-A3B [--imagens a.png b.png] [--saida fumaca.json]
+    python fumaca_qwen.py [--url http://HOST:11434] [--modelo qwen3.5:35b-a3b] [--imagens a.png b.png]
 
 Sem --imagens, desenha duas imagens sintéticas (texto digitado, não manuscrito: o objetivo é
-testar o encanamento, não a qualidade da leitura). Com imagens reais do desenvolvimento, use
-recortes já anonimizados.
+testar o encanamento, não a qualidade da leitura). Com imagens reais, use recortes anonimizados.
 
-Mede e imprime:
-    tempo de carga e memória da GPU depois de carregar
-    1 imagem, raciocínio desligado: tempo, tokens, memória máxima, resposta
-    2 imagens no mesmo prompt: o modelo cita o conteúdo das DUAS? (pergunta explícita)
-    1 imagem, raciocínio ligado: quantos tokens de raciocínio, quanto tempo
+Casos:
+    uma_imagem     prompt curto + 1 imagem, raciocínio desligado (a 1ª chamada inclui a carga do modelo)
+    repeticao      o mesmo pedido de novo: tempo sem a carga, e a saída é IGUAL? (determinismo)
+    duas_imagens   o modelo cita o conteúdo das DUAS imagens?
+    raciocinio     raciocínio ligado: quantos tokens a mais, quanto tempo
+    prompt_fixo    o prompt do pipeline 1 (prompts/leitor_v1.txt) com 1 imagem: sai um align* que compila?
 """
 
 import argparse
 import json
-import time
+import os
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+from comum import RAIZ, metadados_execucao
+from leitor import LeitorOllama, extrair_latex
+from validador import compilar
 
 
 def imagem_sintetica(texto: str, destino: Path) -> Path:
@@ -35,44 +39,44 @@ def imagem_sintetica(texto: str, destino: Path) -> Path:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--modelo", required=True)
+    ap.add_argument("--url", default=os.environ.get("OLLAMA_URL", "http://localhost:11434"))
+    ap.add_argument("--modelo", default="qwen3.5:35b-a3b")
     ap.add_argument("--imagens", nargs="*", type=Path)
-    ap.add_argument("--saida", type=Path, default=Path("fumaca.json"))
+    ap.add_argument("--saida", type=Path, default=Path("fumaca/fumaca.json"))
     a = ap.parse_args()
-
-    import torch
-    from leitor import LeitorTransformers
-    from comum import metadados_execucao
+    a.saida.parent.mkdir(parents=True, exist_ok=True)
 
     imgs = a.imagens or [imagem_sintetica("2x + 3 = 7  =>  x = 5", a.saida.with_name("fumaca_1.png")),
                          imagem_sintetica("||<-2, 4, 1>|| = sqrt(21)", a.saida.with_name("fumaca_2.png"))]
-    res = {"meta": metadados_execucao(), "gpu": torch.cuda.get_device_name(0),
-           "gpu_memoria_total_gb": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 1)}
-    print(f"GPU: {res['gpu']} ({res['gpu_memoria_total_gb']} GB)", flush=True)
+    leitor = LeitorOllama(a.modelo, a.url, max_tokens=1024)
+    res = {"meta": metadados_execucao(), "leitor": leitor.descricao}
+    print(json.dumps(leitor.descricao, ensure_ascii=False))
 
-    leitor = LeitorTransformers(a.modelo, raciocinio=False, max_tokens=1024)
-    res["carga_s"] = leitor.segundos_carga
-    res["memoria_apos_carga_gb"] = round(torch.cuda.memory_allocated() / 2**30, 2)
-    res["leitor"] = leitor.descricao
-    print(f"carga: {leitor.segundos_carga:.0f} s, {res['memoria_apos_carga_gb']} GB na GPU", flush=True)
-
-    def caso(nome, imagens, texto, raciocinio, max_tokens):
+    def caso(nome, imagens, texto, raciocinio=False, max_tokens=1024):
         leitor.raciocinio, leitor.max_tokens = raciocinio, max_tokens
-        torch.cuda.reset_peak_memory_stats()
         r = leitor.gerar([{"papel": "usuario", "imagens": imagens, "texto": texto}])
         res[nome] = {"segundos": round(r.segundos, 2), "tokens_entrada": r.tokens_entrada,
                      "tokens_saida": r.tokens_saida, "tokens_por_s": round(r.tokens_saida / max(r.segundos, 1e-9), 1),
                      "raciocinio_chars": len(r.raciocinio), "resposta": r.texto, **r.extra}
-        print(f"\n== {nome}: {r.segundos:.1f} s, {r.tokens_entrada} tokens de entrada, "
-              f"{r.tokens_saida} de saída, {r.extra.get('memoria_max_gb')} GB máx.\n{r.texto}", flush=True)
+        print(f"\n== {nome}: {r.segundos:.1f} s (carga {r.extra['segundos_carga']} s), "
+              f"{r.tokens_entrada} tokens de entrada, {r.tokens_saida} de saída\n{r.texto}", flush=True)
+        return r
 
-    caso("uma_imagem", imgs[:1], "Transcreva o conteúdo da imagem para LaTeX.", False, 512)
+    pedido = "Transcreva o conteúdo da imagem para LaTeX."
+    r1 = caso("uma_imagem", imgs[:1], pedido)
+    r2 = caso("repeticao", imgs[:1], pedido)
+    res["deterministico"] = r1.texto == r2.texto
     caso("duas_imagens", imgs[:2], "Há duas imagens. Transcreva o conteúdo de CADA uma para LaTeX, "
-         "na ordem, rotulando como Imagem 1 e Imagem 2.", False, 512)
-    caso("raciocinio", imgs[:1], "Transcreva o conteúdo da imagem para LaTeX.", True, 8192)
+         "na ordem, rotulando como Imagem 1 e Imagem 2.")
+    caso("raciocinio", imgs[:1], pedido, raciocinio=True, max_tokens=8192)
+    r = caso("prompt_fixo", imgs[:1], (RAIZ / "prompts" / "leitor_v1.txt").read_text(encoding="utf-8"), max_tokens=4096)
+    latex, _ = extrair_latex(r.texto)
+    c = compilar(latex)
+    res["prompt_fixo"].update(latex=latex, compila=c.ok, erro=c.erro, motor=c.motor)
+    print(f"\ndeterminístico: {res['deterministico']} | prompt fixo compila: {c.ok} {c.erro}")
 
     a.saida.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"\nresultado em {a.saida}")
+    print(f"resultado em {a.saida}")
 
 
 if __name__ == "__main__":
