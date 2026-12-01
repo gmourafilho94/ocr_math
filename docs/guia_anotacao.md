@@ -46,7 +46,7 @@ Interface em `ferramentas/label_studio.xml`.
 | Marca do professor | nunca transcrita; `tem_marca_professor` |
 | Contas armadas, lápis apagado | a definir (depende de incluir o rascunho de objetivas) |
 
-`[ilegível]` e `[figura]` vão **dentro de `\text{}`**: fora dele, o `í` em modo matemático não compila no pdflatex (o `validador.py` acusa).
+`[ilegível]` e `[figura]` vão **dentro de `\text{}`**: fora dele, compilam mas viram letras de variável em itálico, e o mesmo marcador apareceria de dois jeitos nos rótulos e nas saídas (o `validador.py` avisa).
 
 Só LaTeX padrão (amsmath, amssymb), sem macros próprias. **Todo rótulo precisa compilar:**
 
@@ -103,4 +103,4 @@ O `avaliar.py` olha a linha emparelhada na saída do modelo: contém o `escrito`
 
 ## Histórico
 
-- **v1 (01/12/2026)**: convenções do piloto (P04_Q5a); `[ilegível]`/`[figura]` dentro de `\text{}`; campo `erros_aluno` com trechos escrito/correto.
+- **v1 (01/12/2026)**: convenções do piloto (P04_Q5a); `[ilegível]`/`[figura]` dentro de `\text{}` (padronização); campo `erros_aluno` com trechos escrito/correto.

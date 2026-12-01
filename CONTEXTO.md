@@ -16,13 +16,13 @@ Decisões de implementação (além do handoff):
 - **Pipeline 2 parte do arquivo de predições do pipeline 1**: a primeira tentativa é literalmente a mesma. A conversa da nova tentativa é [foto + prompt] → [resposta anterior] → [erro do compilador + pedido de corrigir só a sintaxe].
 - **Gatilho extra opcional** `--gatilhos formato` (sem `align*` ou `[ilegível]` fora de `\text`), para o caso de a falha de compilação ser rara (decisão em aberto nº 2).
 - **`erros_aluno`** no manifesto: `{"linha", "escrito", "correto"}` por erro. Com isso a sobrecorreção vira classificável (preservado / sobrecorrigido / outro / linha ausente). Só `linhas_com_erro` dá apenas "linha idêntica ou não".
-- **`[ilegível]` e `[figura]` dentro de `\text{}`**: fora dele, o `í` em modo matemático não compila no pdflatex.
+- **`[ilegível]` e `[figura]` dentro de `\text{}`**, para padronizar (fora dele, compilam no pdflatex, mas como variáveis em itálico; testado em 01/12).
 - **Recortes em PNG** (o JPEG original já tem perdas). Ordem padrão (página, y, x), com `ordem_manual` para corrigir.
 - **Prompts congelados por sha256** (`prompts/congelados.txt`): os scripts recusam o split `teste` com prompt não congelado.
 - **Compilação oficial = pdflatex**; KaTeX como alternativa local rápida. O motor fica gravado no meta de cada execução.
 - **Privacidade**: `dataset/`, imagens, predições, relatórios e logs fora do git. O rótulo do piloto não entrou no `docs/projeto.md` público.
 
-Verificado localmente: 15 testes passam (normalizador, validador com KaTeX, avaliação, e ponta a ponta: Label Studio sintético → recortes/manifesto → pipeline 1 e 2 com o leitor simulado → relatório). O caminho pdflatex do validador **não foi testado** (sem TeX instalado no WSL).
+Verificado localmente: 15 testes passam (normalizador, validador com KaTeX, avaliação, e ponta a ponta: Label Studio sintético → recortes/manifesto → pipeline 1 e 2 com o leitor simulado → relatório). O caminho pdflatex foi testado depois, com o TeX instalado no WSL (17 testes passam).
 
 ## 01/12/2026: leitor via Ollama
 
@@ -50,6 +50,13 @@ Revisão da decisão do Ollama, pelo usuário, pensando em fidelidade e em testa
 - O backend Ollama e `servidor/subir_ollama.sh` ficam como experimento opcional (ex.: efeito da quantização Q4 no dev). Não é o leitor avaliado.
 - Volta o problema de **disco**: bf16 ~72 GB numa cota de 100 GB (ver docs/npad.md).
 - `LeitorTransformers` ainda **não rodou numa GPU** (sem torch no WSL): o teste de fumaça 6 é o primeiro teste real.
+
+## 01/12/2026: ferramentas locais
+
+- Label Studio 1.23.2 em `~/venvs/anotacao` (uv, Python 3.12, `sentry-sdk<3`); `ferramentas/anotar.sh` sobe em http://localhost:8080.
+- `poppler-utils`, `texlive-latex-extra`, `texlive-lang-portuguese`, `latexmk` pelo apt.
+- `extrair_paginas.py`: `pdfimages -list` (confere um JPEG por página) + `pdfimages -j`, renomeia para `P04_pag1.jpg`; `--pular-capa`.
+- Fluxo das páginas: PDFs e páginas com nome ficam em `~/provas_privadas/` (fora do repositório); só as anonimizadas vão para `dataset/originais/`.
 
 ## Próximos passos
 
