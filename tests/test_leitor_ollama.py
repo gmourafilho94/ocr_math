@@ -65,3 +65,14 @@ def test_pedido_e_resposta(servidor, tmp_path):
     assert base64.b64decode(p["messages"][0]["images"][1]) == img.read_bytes()
     assert "images" not in p["messages"][1]
     assert r.raciocinio == "pensando" and r.tokens_entrada == 900 and r.extra["segundos_carga"] == 1.0
+
+
+def test_transcrever_prompt_fixo(servidor, tmp_path):
+    img = tmp_path / "r.png"
+    Image.new("RGB", (10, 10), "white").save(img)
+    prompt = tmp_path / "p.txt"
+    prompt.write_text("PROMPT FIXO")
+    PEDIDOS.clear()
+    t = LeitorOllama(url=servidor).com_prompt(prompt).transcrever([img])
+    assert PEDIDOS[0]["messages"][0]["content"] == "PROMPT FIXO"
+    assert t.latex == "\\begin{align*}\nx=1\n\\end{align*}" and t.extracao == "align*"

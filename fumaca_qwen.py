@@ -1,16 +1,17 @@
-"""Teste de fumaça do leitor: o servidor Ollama responde, lê uma e várias imagens, quanto demora.
+"""Teste de fumaça do leitor: carga, memória, tempo, determinismo, várias imagens, prompt fixo.
 
-    python fumaca_qwen.py [--url http://HOST:11434] [--modelo qwen3.5:35b-a3b] [--imagens a.png b.png]
+    python fumaca_qwen.py --modelo ~/modelos/Qwen3.5-35B-A3B [--imagens a.png b.png]
+    python fumaca_qwen.py --backend ollama --url http://HOST:11434     (experimento à parte)
 
 Sem --imagens, desenha duas imagens sintéticas (texto digitado, não manuscrito: o objetivo é
 testar o encanamento, não a qualidade da leitura). Com imagens reais, use recortes anonimizados.
 
 Casos:
-    uma_imagem     prompt curto + 1 imagem, raciocínio desligado (a 1ª chamada inclui a carga do modelo)
+    uma_imagem     prompt curto + 1 imagem, raciocínio desligado
     repeticao      o mesmo pedido de novo: tempo sem a carga, e a saída é IGUAL? (determinismo)
     duas_imagens   o modelo cita o conteúdo das DUAS imagens?
     raciocinio     raciocínio ligado: quantos tokens a mais, quanto tempo
-    prompt_fixo    o prompt do pipeline 1 (prompts/leitor_v1.txt) com 1 imagem: sai um align* que compila?
+    prompt_fixo    leitor.transcrever() com o prompt do pipeline 1: sai um align* que compila?
 """
 
 import argparse
@@ -21,7 +22,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from comum import RAIZ, metadados_execucao
-from leitor import LeitorOllama, extrair_latex
+from leitor import criar_leitor
 from validador import compilar
 
 
@@ -39,8 +40,9 @@ def imagem_sintetica(texto: str, destino: Path) -> Path:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--backend", choices=["transformers", "ollama"], default="transformers")
+    ap.add_argument("--modelo", default=None, help="pasta dos pesos (transformers) ou tag (ollama)")
     ap.add_argument("--url", default=os.environ.get("OLLAMA_URL", "http://localhost:11434"))
-    ap.add_argument("--modelo", default="qwen3.5:35b-a3b")
     ap.add_argument("--imagens", nargs="*", type=Path)
     ap.add_argument("--saida", type=Path, default=Path("fumaca/fumaca.json"))
     a = ap.parse_args()
@@ -48,7 +50,8 @@ def main():
 
     imgs = a.imagens or [imagem_sintetica("2x + 3 = 7  =>  x = 5", a.saida.with_name("fumaca_1.png")),
                          imagem_sintetica("||<-2, 4, 1>|| = sqrt(21)", a.saida.with_name("fumaca_2.png"))]
-    leitor = LeitorOllama(a.modelo, a.url, max_tokens=1024)
+    modelo = a.modelo or ("qwen3.5:35b-a3b" if a.backend == "ollama" else os.environ.get("MODELO", "Qwen/Qwen3.5-35B-A3B"))
+    leitor = criar_leitor(a.backend, modelo=modelo, url=a.url, max_tokens=1024, salvar_confianca=True)
     res = {"meta": metadados_execucao(), "leitor": leitor.descricao}
     print(json.dumps(leitor.descricao, ensure_ascii=False))
 
@@ -58,8 +61,10 @@ def main():
         res[nome] = {"segundos": round(r.segundos, 2), "tokens_entrada": r.tokens_entrada,
                      "tokens_saida": r.tokens_saida, "tokens_por_s": round(r.tokens_saida / max(r.segundos, 1e-9), 1),
                      "raciocinio_chars": len(r.raciocinio), "resposta": r.texto, **r.extra}
-        print(f"\n== {nome}: {r.segundos:.1f} s (carga {r.extra['segundos_carga']} s), "
-              f"{r.tokens_entrada} tokens de entrada, {r.tokens_saida} de saída\n{r.texto}", flush=True)
+        print(f"\n== {nome}: {r.segundos:.1f} s, {r.tokens_entrada} tokens de entrada "
+              f"({r.extra.get('tokens_imagem', '?')} de imagem), {r.tokens_saida} de saída, "
+              f"{r.extra.get('memoria_max_gb', '?')} GB máx., prob. mín. {r.extra.get('prob_min', '?')}\n{r.texto}",
+              flush=True)
         return r
 
     pedido = "Transcreva o conteúdo da imagem para LaTeX."
@@ -69,8 +74,11 @@ def main():
     caso("duas_imagens", imgs[:2], "Há duas imagens. Transcreva o conteúdo de CADA uma para LaTeX, "
          "na ordem, rotulando como Imagem 1 e Imagem 2.")
     caso("raciocinio", imgs[:1], pedido, raciocinio=True, max_tokens=8192)
-    r = caso("prompt_fixo", imgs[:1], (RAIZ / "prompts" / "leitor_v1.txt").read_text(encoding="utf-8"), max_tokens=4096)
-    latex, _ = extrair_latex(r.texto)
+    leitor.raciocinio, leitor.max_tokens = False, 4096
+    t = leitor.com_prompt(RAIZ / "prompts" / "leitor_v1.txt").transcrever(imgs[:1])
+    latex = t.latex
+    print(f"\n== prompt_fixo: {t.resposta.segundos:.1f} s\n{latex}")
+    res["prompt_fixo"] = {"segundos": round(t.resposta.segundos, 2), **t.resposta.extra}
     c = compilar(latex)
     res["prompt_fixo"].update(latex=latex, compila=c.ok, erro=c.erro, motor=c.motor)
     print(f"\ndeterminístico: {res['deterministico']} | prompt fixo compila: {c.ok} {c.erro}")

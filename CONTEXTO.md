@@ -34,12 +34,22 @@ Decisão do usuário: o Qwen é usado **como seria usado na prática**, num cont
 - Tag padrão `qwen3.5:35b-a3b` (Q4_K_M, ~22 GB); há `-q8_0` e `-bf16`. **A tag é o modelo avaliado: decidir e não trocar.**
 - O pipeline 2 continua multi-turno (prompt fixo + imagem → resposta → erro do compilador → nova resposta): é a única chamada que não é "prompt fixo + imagem".
 
-## 01/12/2026: quantização e papel do Trabalho 1
-
-- **Leitor = `qwen3.5:35b-a3b` (Q4_K_M), padrão do Ollama.** Decidido; não trocar. Não rodar `ollama pull` de novo depois da primeira vez (o digest gravado tem de ser o mesmo em todas as execuções, inclusive no Trabalho 2).
+## 01/12/2026: papel do Trabalho 1
 - **O Trabalho 1 é a linha de base do Trabalho 2.** Só o Qwen sozinho e o Qwen com nova tentativa, sem arquitetura nova. O Trabalho 2 responde se a arquitetura com revisor treinado *compensa*: precisa vencer o **pipeline 2** (a alternativa barata), não só o 1, e o ganho é pesado contra o custo (horas de GPU de SFT + GRPO + inferência do revisor).
-- Consequências para o Trabalho 2: os rascunhos sintéticos (MathWriting) têm de sair do **mesmo** leitor (mesma tag, digest, versão do Ollama, prompt congelado); hiperparâmetros escolhidos no dev; o teste é o mesmo do Trabalho 1.
+- Consequências para o Trabalho 2: os rascunhos sintéticos (MathWriting) têm de sair do **mesmo** leitor (mesmos pesos, versões e prompt congelado); hiperparâmetros escolhidos no dev; o teste é o mesmo do Trabalho 1.
 - A classificação dos erros do leitor no Trabalho 1 (proporção do tipo 3, "leitura que o texto denuncia") é a estimativa antecipada de quanto o Trabalho 2 pode ganhar.
+
+## 01/12/2026: leitor oficial volta a ser o transformers (bf16)
+
+Revisão da decisão do Ollama, pelo usuário, pensando em fidelidade e em testar a arquitetura:
+
+- O Ollama não só expõe a porta: converte para GGUF, quantiza (Q4_K_M), usa outro motor (llama.cpp), outro template e outro pré-processamento de imagem. Isso muda o modelo avaliado e afasta o leitor da pilha do revisor (PyTorch).
+- **Leitor oficial: `transformers`, pesos originais em bf16, PyTorch/CUDA** (torch 2.14.1+cu126 no driver 560 atual). Uso encapsulado em `leitor.transcrever(imagens)`: prompt fixo + recortes → LaTeX.
+- Métricas complementares de CUDA em cada predição: tokens de imagem, tempo de pré-processamento, tokens/s, memória máxima, **confiança por token** (prob. do token escolhido e da 2ª opção; média, mínimo, nº de tokens com prob. < 0,5; lista completa com `--salvar-confianca`). A confiança pode ajudar na análise de erros e no Trabalho 2 (onde o leitor hesitou).
+- Identidade dos pesos: sha256 do `model.safetensors.index.json` gravado no meta.
+- O backend Ollama e `servidor/subir_ollama.sh` ficam como experimento opcional (ex.: efeito da quantização Q4 no dev). Não é o leitor avaliado.
+- Volta o problema de **disco**: bf16 ~72 GB numa cota de 100 GB (ver docs/npad.md).
+- `LeitorTransformers` ainda **não rodou numa GPU** (sem torch no WSL): o teste de fumaça 6 é o primeiro teste real.
 
 ## Próximos passos
 
@@ -55,3 +65,4 @@ Decisão do usuário: o Qwen é usado **como seria usado na prática**, num cont
 3. Confirmar que "RFC" = revisor com SFT.
 4. Lista final das equivalências do normalizador (congelar antes da avaliação; `VERSAO_NORMALIZADOR`).
 5. Quais alunos ficam no desenvolvimento.
+6. Onde ficam os pesos bf16 no NPAD (scratch × home).

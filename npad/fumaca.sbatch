@@ -3,11 +3,11 @@
 #SBATCH --partition=gpu-4-h200
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=64G
+#SBATCH --mem=96G                    # a carga dos pesos passa pela RAM do nó
 #SBATCH --time=01:00:00
 #SBATCH --output=logs/%x_%j.out
 #
-# Teste de fumaça do leitor: sobe o Ollama no nó, roda fumaca_qwen.py, derruba.
+# Teste de fumaça do leitor: carga, memória, tempo, determinismo, várias imagens, raciocínio, prompt fixo.
 # Anote a PREVISÃO antes de submeter (docs/npad.md, item 6).
 #
 #   mkdir -p logs && sbatch npad/fumaca.sbatch
@@ -22,4 +22,4 @@ mkdir -p ${SAIDA}
 nvidia-smi --query-gpu=timestamp,uuid,utilization.gpu,memory.used,power.draw,temperature.gpu \
            --format=csv -l 1 > ${SAIDA}/gpu.csv &
 
-python fumaca_qwen.py --url ${OLLAMA_URL} --saida ${SAIDA}/fumaca.json ${IMAGENS:+--imagens ${IMAGENS}}
+python fumaca_qwen.py --modelo ${MODELO} --saida ${SAIDA}/fumaca.json ${IMAGENS:+--imagens ${IMAGENS}}

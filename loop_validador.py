@@ -1,7 +1,7 @@
 """Pipeline 2 — Qwen + nova tentativa guiada pelo validador. Sem treino.
 
     python loop_validador.py --split dev --rascunhos predicoes/dev_p1 --saida predicoes/dev_p2 \\
-        [--raciocinio] [--url http://HOST:11434]
+        --modelo ~/modelos/Qwen3.5-35B-A3B [--raciocinio]
 
 Parte dos rascunhos do pipeline 1 (a MESMA primeira tentativa, para que a comparação mude uma
 coisa só). Para cada amostra:
@@ -65,7 +65,8 @@ def main():
     if precisam:  # só carrega o modelo se houver nova tentativa a fazer
         dataset, leitor = criar(a)
         l1 = meta1.get("leitor", {})
-        for chave in ("modelo", "digest", "raciocinio", "max_tokens", "num_ctx", "amostrar"):
+        for chave in ("backend", "modelo", "pesos_sha256", "digest", "raciocinio", "max_tokens", "max_pixels",
+                      "num_ctx", "amostrar"):
             if chave in l1 and l1[chave] != leitor.descricao.get(chave):
                 print(f"AVISO: {chave} = {leitor.descricao.get(chave)} aqui e {l1[chave]} no rascunho")
     prompt1_txt = prompt1.read_text(encoding="utf-8")
