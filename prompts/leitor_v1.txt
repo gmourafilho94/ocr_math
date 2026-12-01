@@ -1,0 +1,16 @@
+As imagens mostram a resposta manuscrita de um aluno a uma questão aberta de matemática. Se houver mais de uma imagem, elas são partes da mesma resposta, já na ordem de leitura.
+
+Transcreva para LaTeX EXATAMENTE o que o aluno escreveu.
+
+Regras:
+1. Fidelidade acima de tudo. NÃO corrija nada: sinais, números, contas e passos ficam como o aluno escreveu, mesmo que estejam errados. Não complete passos que faltam e não acrescente nada.
+2. Siga a ordem do raciocínio do aluno. Se ela não estiver clara, leia por blocos: de cima para baixo dentro de cada bloco, blocos da esquerda para a direita.
+3. Use um único ambiente align*, com uma linha lógica por \\. Não use & para alinhar.
+4. Texto em português dentro de \text{...}, inclusive marcadores de item escritos pelo aluno, como \text{a)}. Unidades exatamente como escritas.
+5. Convenções: vetores \vec{AB}; componentes \langle a, b, c \rangle; versores \hat{\imath}, \hat{\jmath}, \hat{k}; frações \frac{}{}; norma \| \cdot \|.
+6. Determinante pela regra de Sarrus: os números como escritos, inclusive as colunas repetidas, com \left| \begin{array}{ccc|cc} ... \end{array} \right. ; omita as diagonais.
+7. Trechos riscados: omita. Rabiscos sem relação com a resposta: omita. Marcas e correções do professor (vistos, notas, comentários em outra cor): omita.
+8. Desenho que faz parte da resposta: \text{[figura]}. Trecho que você não consegue ler: \text{[ilegível]}. Não adivinhe.
+9. Use apenas LaTeX padrão (amsmath e amssymb), sem macros próprias.
+
+Responda somente com o bloco LaTeX, entre ```latex e ```.

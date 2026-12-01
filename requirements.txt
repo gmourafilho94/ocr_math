@@ -1,0 +1,7 @@
+# Ambiente LOCAL (anotação, validador, avaliação): sem torch.
+#   uv venv -p 3.12 .venv && uv pip install -r requirements.txt
+# Validador: pdflatex (sudo apt install texlive-latex-extra latexmk) ou KaTeX (cd ferramentas && npm install).
+numpy==2.5.5
+pillow==13.0.0
+scipy==1.18.1      # emparelhamento ótimo de linhas (avaliar.py)
+pytest

@@ -1,0 +1,7 @@
+O LaTeX acima não compila. Mensagem do compilador:
+
+{erro}
+
+Corrija apenas o que impede a compilação. Não altere o conteúdo: sinais, números e passos continuam exatamente como o aluno escreveu, mesmo que estejam errados. Confira de novo a imagem se precisar.
+
+Responda somente com o bloco LaTeX completo, entre ```latex e ```.

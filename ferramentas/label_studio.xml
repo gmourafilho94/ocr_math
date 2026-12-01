@@ -1,0 +1,14 @@
+<View>
+  <Image name="image" value="$image"/>
+  <RectangleLabels name="label" toName="image">
+    <Label value="conta_complementar" background="#AD8B00"/>
+    <Label value="resposta" background="#D3F261"/>
+    <Label value="enunciado" background="#389E0D"/>
+    <Label value="pergunta" background="#5CDBD3"/>
+  </RectangleLabels>
+  <TextArea name="questao" toName="image" editable="true" perRegion="true"
+            maxSubmissions="1" placeholder="questao (ex: Q5a)" rows="1"/>
+  <Choices name="marca" toName="image" perRegion="true" choice="multiple">
+    <Choice value="tem_marca_professor"/>
+  </Choices>
+</View>

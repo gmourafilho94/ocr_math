@@ -1,0 +1,9 @@
+{
+  "name": "ocr-math-ferramentas",
+  "private": true,
+  "type": "module",
+  "description": "Validação rápida de LaTeX com KaTeX (alternativa ao pdflatex)",
+  "dependencies": {
+    "katex": "0.19.1"
+  }
+}

@@ -1,0 +1,303 @@
+"""Avaliação: métricas por amostra, por linha e por pipeline, sobrecorreção e McNemar.
+
+    python avaliar.py --split teste --pred p1=predicoes/teste_p1 --pred p2=predicoes/teste_p2 \\
+        --saida relatorios/teste
+
+Métricas (rótulo e saída passam pelo MESMO normalizador):
+    compila        taxa de compilação (registrada pelo pipeline)
+    exato          bloco inteiro idêntico após normalizar (ExpRate)
+    cer            distância de edição por tokens LaTeX / tokens da referência (bloco inteiro;
+                   "micro" = soma das distâncias / soma dos tokens; "macro" = média por amostra)
+    cer_linhas     fidelidade do conteúdo SEM depender da ordem: emparelhamento ótimo (húngaro)
+                   entre linhas da saída e da referência; erros = distâncias dos pares + tokens das
+                   linhas sem par
+    ordem          entre os pares bons (distância normalizada <= --limiar-par), fração que segue a
+                   sequência da referência (maior subsequência crescente / nº de pares). Amostras
+                   com ordem_ambigua ficam de fora
+    sobrecorrecao  para cada erro do aluno (manifesto: erros_aluno), olha a linha emparelhada:
+                       preservado      contém o trecho `escrito`
+                       sobrecorrigido  contém o `correto` e não o `escrito` (o modelo "consertou")
+                       outro           nem um nem outro (erro de leitura)
+                       linha_ausente   a linha do erro ficou sem par
+                   Se só houver linhas_com_erro (sem trechos), conta linha idêntica como preservada.
+    custo          tentativas, tempo e tokens por amostra; horas de GPU (× --preco-gpu-hora)
+
+Saídas em --saida: resumo.md, resumo.json, por_amostra.csv, pares_linhas.csv (com coluna
+`tipo_erro` vazia, para classificar os erros do leitor à mão: sintaxe / estrutura /
+texto_denuncia / so_imagem) e erros_aluno.csv.
+"""
+
+import argparse
+import csv
+import json
+import math
+from collections import defaultdict
+from itertools import combinations
+from pathlib import Path
+
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+
+from comum import RAIZ, amostras_do_manifesto, ler_jsonl
+from normalizador import VERSAO_NORMALIZADOR, normalizar_linhas, normalizar_tokens, tokenizar, texto
+from validador import distancia_edicao
+
+GRUPOS = {  # relatórios separados: nome -> função da amostra
+    "n_imagens>1": lambda s: (s.get("n_imagens") or 0) > 1,
+    "layout_colunas": lambda s: bool(s.get("layout_colunas")),
+    "tem_marca_professor": lambda s: bool(s.get("tem_marca_professor")),
+    "com_rasura": lambda s: bool(s.get("linhas_com_rasura")),
+    "com_complementar": lambda s: bool(s.get("linhas_complementares")),
+    "com_erro_aluno": lambda s: bool(s.get("linhas_com_erro") or s.get("erros_aluno")),
+}
+
+
+# ------------------------------------------------------------------ emparelhamento de linhas
+
+def emparelhar(saida: list[list[str]], ref: list[list[str]]):
+    """Emparelhamento ótimo por distância de edição. Devolve [(i_ref, j_saida, dist, dist_norm)]."""
+    if not saida or not ref:
+        return []
+    D = np.array([[distancia_edicao(r, o) for o in saida] for r in ref], dtype=float)
+    N = np.array([[max(len(r), len(o), 1) for o in saida] for r in ref], dtype=float)
+    lin, col = linear_sum_assignment(D / N)
+    return [(int(i), int(j), int(D[i, j]), float(D[i, j] / N[i, j])) for i, j in zip(lin, col)]
+
+
+def maior_subseq_crescente(xs: list[int]) -> int:
+    import bisect
+    caudas = []
+    for x in xs:
+        k = bisect.bisect_left(caudas, x)
+        caudas[k:k + 1] = [x]
+    return len(caudas)
+
+
+def contem(seq: list[str], trecho: list[str]) -> bool:
+    n = len(trecho)
+    return n > 0 and any(seq[k:k + n] == trecho for k in range(len(seq) - n + 1))
+
+
+def norm_trecho(latex: str) -> list[str]:
+    return normalizar_tokens(tokenizar(latex))
+
+
+def avaliar_amostra(s: dict, pred: dict, rotulo: str, limiar: float) -> tuple[dict, list, list]:
+    ref, out = normalizar_linhas(rotulo), normalizar_linhas(pred.get("latex", ""))
+    ref_bloco = [t for l in ref for t in l]
+    out_bloco = [t for l in out for t in l]
+    d_bloco = distancia_edicao(out_bloco, ref_bloco)
+    n_ref = sum(len(l) for l in ref)
+    pares = emparelhar(out, ref)
+    com_par_ref = {i for i, _, _, _ in pares}
+    com_par_out = {j for _, j, _, _ in pares}
+    err_linhas = (sum(d for _, _, d, _ in pares) + sum(len(ref[i]) for i in range(len(ref)) if i not in com_par_ref)
+                  + sum(len(out[j]) for j in range(len(out)) if j not in com_par_out))
+    bons = sorted((i, j) for i, j, _, dn in pares if dn <= limiar)
+    ordem = None if s.get("ordem_ambigua") or not bons else maior_subseq_crescente([j for _, j in bons]) / len(bons)
+
+    complementares = set(s.get("linhas_complementares") or [])  # números de linha, a partir de 1
+    par_de = {i: (j, d, dn) for i, j, d, dn in pares}
+    linhas_csv = []
+    for i, l in enumerate(ref):
+        j, d, dn = par_de.get(i, (None, len(l), 1.0))
+        linhas_csv.append({"linha_ref": i + 1, "linha_saida": None if j is None else j + 1, "dist": d,
+                           "n_ref": len(l), "dist_norm": round(dn, 4),
+                           "tipo_linha": "complementar" if i + 1 in complementares else "resposta",
+                           "ref": texto(l), "saida": "" if j is None else texto(out[j]), "tipo_erro": ""})
+
+    erros = []
+    detalhados = s.get("erros_aluno") or []
+    linhas_erro = [e["linha"] for e in detalhados] or list(s.get("linhas_com_erro") or [])
+    for k, n in enumerate(linhas_erro):
+        e = detalhados[k] if detalhados else {}
+        i = n - 1
+        if i not in par_de:
+            cls = "linha_ausente"
+        else:
+            linha_out = out[par_de[i][0]]
+            if e.get("escrito"):
+                esc, cor = norm_trecho(e["escrito"]), norm_trecho(e.get("correto", ""))
+                cls = ("preservado" if contem(linha_out, esc) else
+                       "sobrecorrigido" if cor and contem(linha_out, cor) else "outro")
+            else:
+                cls = "preservado" if linha_out == ref[i] else "indeterminado"
+        erros.append({"linha": n, "escrito": e.get("escrito", ""), "correto": e.get("correto", ""),
+                      "classe": cls})
+
+    m = {"compila": bool(pred.get("compila")), "exato": out == ref,
+         "dist": d_bloco, "n_ref": n_ref, "cer": d_bloco / max(n_ref, 1),
+         "err_linhas": err_linhas, "cer_linhas": err_linhas / max(n_ref, 1),
+         "n_linhas_ref": len(ref), "n_linhas_saida": len(out), "ordem": ordem,
+         "tentativas": pred.get("tentativas", 1), "segundos": pred.get("segundos_total", pred.get("segundos", 0)),
+         "tokens_saida": pred.get("tokens_saida_total", pred.get("tokens_saida", 0)),
+         "truncado": bool(pred.get("truncado"))}
+    return m, linhas_csv, erros
+
+
+# ------------------------------------------------------------------ agregação e testes
+
+def mcnemar_exato(a: list[bool], b: list[bool]) -> dict:
+    """Teste de McNemar exato (binomial) para resultados pareados."""
+    so_a = sum(x and not y for x, y in zip(a, b))
+    so_b = sum(y and not x for x, y in zip(a, b))
+    n = so_a + so_b
+    p = 1.0 if n == 0 else min(1.0, 2 * sum(math.comb(n, k) for k in range(min(so_a, so_b) + 1)) / 2 ** n)
+    return {"so_primeiro": so_a, "so_segundo": so_b, "p": p}
+
+
+def agregar(ms: list[dict], erros: list[dict], preco: float | None) -> dict:
+    if not ms:
+        return {"n": 0}
+    soma = lambda k: sum(m[k] for m in ms)
+    ordens = [m["ordem"] for m in ms if m["ordem"] is not None]
+    cls = defaultdict(int)
+    for e in erros:
+        cls[e["classe"]] += 1
+    n_err = len(erros)
+    gpu_h = soma("segundos") / 3600
+    r = {"n": len(ms), "compila": soma("compila") / len(ms), "exato": soma("exato") / len(ms),
+         "cer_micro": soma("dist") / max(soma("n_ref"), 1), "cer_macro": float(np.mean([m["cer"] for m in ms])),
+         "cer_linhas_micro": soma("err_linhas") / max(soma("n_ref"), 1),
+         "ordem": float(np.mean(ordens)) if ordens else None, "n_ordem": len(ordens),
+         "tentativas_media": soma("tentativas") / len(ms),
+         "com_nova_tentativa": sum(m["tentativas"] > 1 for m in ms),
+         "truncados": soma("truncado"),
+         "segundos_media": soma("segundos") / len(ms), "tokens_saida_media": soma("tokens_saida") / len(ms),
+         "gpu_horas": gpu_h, "custo": gpu_h * preco if preco else None,
+         "erros_aluno": n_err, **{f"erros_{k}": v for k, v in cls.items()},
+         "sobrecorrecao": cls["sobrecorrigido"] / n_err if n_err else None,
+         "preservacao": cls["preservado"] / n_err if n_err else None}
+    return r
+
+
+def margem95(p: float, n: int) -> float:
+    return 1.96 * math.sqrt(p * (1 - p) / n) if n else float("nan")
+
+
+def fmt(v, pct=False):
+    if v is None:
+        return "—"
+    if isinstance(v, float):
+        return f"{v:.1%}" if pct else f"{v:.3f}"
+    return str(v)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--manifesto", type=Path, default=RAIZ / "dataset" / "manifesto.jsonl")
+    ap.add_argument("--split", choices=["dev", "teste"], required=True)
+    ap.add_argument("--pred", action="append", required=True, help="nome=pasta_de_predicoes (repetível)")
+    ap.add_argument("--saida", type=Path, required=True)
+    ap.add_argument("--limiar-par", type=float, default=0.5,
+                    help="distância normalizada máxima para um par de linhas contar na ordem")
+    ap.add_argument("--preco-gpu-hora", type=float, default=None,
+                    help="preço de uma GPU equivalente em nuvem (por hora) para o custo")
+    a = ap.parse_args()
+    dataset = a.manifesto.parent
+
+    preds = {}
+    for item in a.pred:
+        nome, pasta = item.split("=", 1)
+        preds[nome] = {p["amostra_id"]: p for p in ler_jsonl(Path(pasta) / "predicoes.jsonl")}
+
+    amostras = [s for s in amostras_do_manifesto(a.manifesto, a.split) if s.get("rotulo")]
+    comuns = [s for s in amostras if all(s["amostra_id"] in p for p in preds.values())]
+    faltam = {n: len(amostras) - sum(s["amostra_id"] in p for s in amostras) for n, p in preds.items()}
+    if any(faltam.values()):
+        print(f"AVISO: amostras sem predição (ficam fora da comparação pareada): {faltam}")
+
+    a.saida.mkdir(parents=True, exist_ok=True)
+    por_amostra, todas_linhas, todos_erros = [], [], []
+    res = defaultdict(dict)  # pipeline -> amostra_id -> (m, erros)
+    for s in comuns:
+        rot = (dataset / s["rotulo"]).read_text(encoding="utf-8")
+        for nome, p in preds.items():
+            m, linhas, erros = avaliar_amostra(s, p[s["amostra_id"]], rot, a.limiar_par)
+            res[nome][s["amostra_id"]] = (m, erros)
+            por_amostra.append({"pipeline": nome, "amostra_id": s["amostra_id"], "materia": s.get("materia", ""),
+                                **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}})
+            todas_linhas += [{"pipeline": nome, "amostra_id": s["amostra_id"], **l} for l in linhas]
+            todos_erros += [{"pipeline": nome, "amostra_id": s["amostra_id"], **e} for e in erros]
+
+    def escrever_csv(nome, linhas):
+        if linhas:
+            with open(a.saida / nome, "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=list(linhas[0]))
+                w.writeheader()
+                w.writerows(linhas)
+    escrever_csv("por_amostra.csv", por_amostra)
+    escrever_csv("pares_linhas.csv", todas_linhas)
+    escrever_csv("erros_aluno.csv", todos_erros)
+
+    def resumo_de(filtro):
+        return {nome: agregar([m for sid, (m, _) in r.items() if filtro(sid)],
+                              [e for sid, (_, es) in r.items() if filtro(sid) for e in es], a.preco_gpu_hora)
+                for nome, r in res.items()}
+
+    por_id = {s["amostra_id"]: s for s in comuns}
+    resumo = {"geral": resumo_de(lambda sid: True)}
+    for g, f in GRUPOS.items():
+        resumo[g] = resumo_de(lambda sid, f=f: f(por_id[sid]))
+    for mat in sorted({s.get("materia", "") for s in comuns}):
+        resumo[f"materia={mat or '?'}"] = resumo_de(lambda sid, mat=mat: por_id[sid].get("materia", "") == mat)
+
+    # CER por tipo de linha (resposta x conta complementar)
+    por_tipo = defaultdict(lambda: [0, 0])
+    for l in todas_linhas:
+        k = (l["pipeline"], l["tipo_linha"])
+        por_tipo[k][0] += l["dist"]
+        por_tipo[k][1] += l["n_ref"]
+
+    testes = {}
+    ids = [s["amostra_id"] for s in comuns]
+    for p1, p2 in combinations(preds, 2):
+        testes[f"{p1} x {p2}"] = {
+            c: mcnemar_exato([res[p1][i][0][c] for i in ids], [res[p2][i][0][c] for i in ids])
+            for c in ("exato", "compila")}
+
+    with open(a.saida / "resumo.json", "w", encoding="utf-8") as f:
+        json.dump({"split": a.split, "n_amostras": len(comuns), "normalizador": VERSAO_NORMALIZADOR,
+                   "limiar_par": a.limiar_par, "predicoes": dict(p.split("=", 1) for p in a.pred),
+                   "resumo": resumo, "cer_por_tipo_linha": {f"{k[0]}|{k[1]}": v[0] / max(v[1], 1)
+                                                             for k, v in por_tipo.items()},
+                   "mcnemar": testes}, f, ensure_ascii=False, indent=2)
+
+    # ---------------------------------------------------------------- resumo.md
+    L = [f"# Avaliação — split `{a.split}`", "",
+         f"{len(comuns)} amostras com rótulo e predição em todos os pipelines. "
+         f"Normalizador v{VERSAO_NORMALIZADOR}; limiar de par {a.limiar_par}.", ""]
+    colunas = [("n", "n", False), ("compila", "compila", True), ("exato", "exato (ExpRate)", True),
+               ("cer_micro", "CER bloco", True), ("cer_linhas_micro", "CER linhas (sem ordem)", True),
+               ("ordem", "ordem", True), ("sobrecorrecao", "sobrecorreção", True),
+               ("preservacao", "erros preservados", True), ("tentativas_media", "tentativas", False),
+               ("segundos_media", "s/amostra", False), ("gpu_horas", "GPU·h", False), ("custo", "custo", False)]
+    for grupo, r in resumo.items():
+        if not any(v.get("n") for v in r.values()):
+            continue
+        L += [f"## {grupo}", "", "| pipeline | " + " | ".join(c[1] for c in colunas) + " |",
+              "|---" * (len(colunas) + 1) + "|"]
+        for nome, v in r.items():
+            L.append(f"| {nome} | " + " | ".join(fmt(v.get(c[0]), c[2]) for c in colunas) + " |")
+        L.append("")
+    g = resumo["geral"]
+    L += ["## Margem de erro (95%, aproximação normal) do acerto exato", ""]
+    for nome, v in g.items():
+        if v.get("n"):
+            L.append(f"- {nome}: {v['exato']:.1%} ± {margem95(v['exato'], v['n']):.1%}")
+    L += ["", "## CER por tipo de linha", "", "| pipeline | resposta | complementar |", "|---|---|---|"]
+    for nome in preds:
+        rr, cc = por_tipo.get((nome, "resposta")), por_tipo.get((nome, "complementar"))
+        L.append(f"| {nome} | {fmt(rr[0] / max(rr[1], 1), True) if rr else '—'} | "
+                 f"{fmt(cc[0] / max(cc[1], 1), True) if cc else '—'} |")
+    L += ["", "## McNemar exato (pareado)", "", "| comparação | métrica | só o 1º acerta | só o 2º acerta | p |",
+          "|---|---|---|---|---|"]
+    for par, t in testes.items():
+        for c, v in t.items():
+            L.append(f"| {par} | {c} | {v['so_primeiro']} | {v['so_segundo']} | {v['p']:.4f} |")
+    (a.saida / "resumo.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+
+
+if __name__ == "__main__":
+    main()

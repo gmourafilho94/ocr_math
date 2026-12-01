@@ -1,0 +1,4 @@
+# Prompts congelados: só estes podem rodar no split de TESTE (gerar_rascunhos.py e
+# loop_validador.py conferem o sha256). Para congelar, depois de escolher o prompt no
+# desenvolvimento:  sha256sum prompts/leitor_vN.txt >> prompts/congelados.txt
+# Nunca edite um prompt congelado: crie leitor_vN+1.txt.

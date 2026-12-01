@@ -1,0 +1,48 @@
+# ---- dados de alunos: NUNCA versionar (repositório público) ----
+dataset/*
+!dataset/README.md
+!dataset/provas.exemplo.csv
+*.pdf
+*.jpg
+*.jpeg
+*.png
+!docs/figuras/*.png
+
+# predições e relatórios por amostra contêm transcrições das provas
+predicoes/
+relatorios/
+fumaca_*/
+fumaca.json
+
+# exports do Label Studio (contêm nomes de arquivo e caminhos locais)
+export*.json
+project-*.json
+
+# logs do SLURM
+logs/
+
+# pesos de modelos
+modelos/
+*.safetensors
+*.pt
+*.ckpt
+
+# ambientes
+.venv/
+venv/
+ferramentas/node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# LaTeX
+*.aux
+*.log
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# editor e sistema
+.vscode/
+.idea/
+.DS_Store
