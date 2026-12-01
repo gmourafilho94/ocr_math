@@ -34,6 +34,13 @@ Decisão do usuário: o Qwen é usado **como seria usado na prática**, num cont
 - Tag padrão `qwen3.5:35b-a3b` (Q4_K_M, ~22 GB); há `-q8_0` e `-bf16`. **A tag é o modelo avaliado: decidir e não trocar.**
 - O pipeline 2 continua multi-turno (prompt fixo + imagem → resposta → erro do compilador → nova resposta): é a única chamada que não é "prompt fixo + imagem".
 
+## 01/12/2026: quantização e papel do Trabalho 1
+
+- **Leitor = `qwen3.5:35b-a3b` (Q4_K_M), padrão do Ollama.** Decidido; não trocar. Não rodar `ollama pull` de novo depois da primeira vez (o digest gravado tem de ser o mesmo em todas as execuções, inclusive no Trabalho 2).
+- **O Trabalho 1 é a linha de base do Trabalho 2.** Só o Qwen sozinho e o Qwen com nova tentativa, sem arquitetura nova. O Trabalho 2 responde se a arquitetura com revisor treinado *compensa*: precisa vencer o **pipeline 2** (a alternativa barata), não só o 1, e o ganho é pesado contra o custo (horas de GPU de SFT + GRPO + inferência do revisor).
+- Consequências para o Trabalho 2: os rascunhos sintéticos (MathWriting) têm de sair do **mesmo** leitor (mesma tag, digest, versão do Ollama, prompt congelado); hiperparâmetros escolhidos no dev; o teste é o mesmo do Trabalho 1.
+- A classificação dos erros do leitor no Trabalho 1 (proporção do tipo 3, "leitura que o texto denuncia") é a estimativa antecipada de quanto o Trabalho 2 pode ganhar.
+
 ## Próximos passos
 
 1. Local: `sudo apt install texlive-latex-extra latexmk` e `python -m pytest -q tests` (testa o caminho pdflatex).
@@ -48,4 +55,3 @@ Decisão do usuário: o Qwen é usado **como seria usado na prática**, num cont
 3. Confirmar que "RFC" = revisor com SFT.
 4. Lista final das equivalências do normalizador (congelar antes da avaliação; `VERSAO_NORMALIZADOR`).
 5. Quais alunos ficam no desenvolvimento.
-6. Quantização do leitor: `q4` (padrão do Ollama), `q8_0` ou `bf16`.
