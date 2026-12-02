@@ -42,6 +42,7 @@ O uso do leitor é encapsulado em `leitor.transcrever(imagens)`: **prompt fixo +
 | `loop_validador.py` | **Pipeline 2**: novas tentativas a partir dos mesmos rascunhos do pipeline 1 |
 | `avaliar.py` | Métricas por amostra e por linha, emparelhamento ótimo de linhas, ordem, sobrecorreção, McNemar exato, relatórios por subgrupo, custo |
 | `fumaca_qwen.py` | Teste de fumaça do leitor: carga, memória, tempo, determinismo, várias imagens, raciocínio, prompt fixo compila |
+| `fumaca_pipeline.py` | Teste de fumaça dos pipelines 1 e 2: mini-dataset sintético e rascunhos sabotados para forçar a nova tentativa; mede se a correção preservou o conteúdo |
 | `servidor/subir_ollama.sh` | Opcional: sobe o Ollama (Docker ou Apptainer) para o experimento de quantização |
 | `prompts/` | Prompts versionados; `congelados.txt` lista os sha256 autorizados no teste |
 | `npad/` | Scripts SLURM e ambiente do NPAD ([docs/npad.md](docs/npad.md)) |
