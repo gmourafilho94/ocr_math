@@ -79,9 +79,13 @@ def main():
     latex = t.latex
     print(f"\n== prompt_fixo: {t.resposta.segundos:.1f} s\n{latex}")
     res["prompt_fixo"] = {"segundos": round(t.resposta.segundos, 2), **t.resposta.extra}
-    c = compilar(latex)
-    res["prompt_fixo"].update(latex=latex, compila=c.ok, erro=c.erro, motor=c.motor)
-    print(f"\ndeterminístico: {res['deterministico']} | prompt fixo compila: {c.ok} {c.erro}")
+    try:
+        c = compilar(latex)
+        res["prompt_fixo"].update(latex=latex, compila=c.ok, erro=c.erro, motor=c.motor)
+    except RuntimeError as e:  # sem pdflatex nem KaTeX no nó: registra e segue
+        res["prompt_fixo"].update(latex=latex, compila=None, erro=str(e))
+    print(f"\ndeterminístico: {res['deterministico']} | prompt fixo compila: "
+          f"{res['prompt_fixo']['compila']} {res['prompt_fixo']['erro']}")
 
     a.saida.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"resultado em {a.saida}")
