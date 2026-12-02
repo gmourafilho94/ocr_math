@@ -58,6 +58,18 @@ Revisão da decisão do Ollama, pelo usuário, pensando em fidelidade e em testa
 - `extrair_paginas.py`: `pdfimages -list` (confere um JPEG por página) + `pdfimages -j`, renomeia para `P04_pag1.jpg`; `--pular-capa`.
 - Fluxo das páginas: PDFs e páginas com nome ficam em `~/provas_privadas/` (fora do repositório); só as anonimizadas vão para `dataset/originais/`.
 
+## Estado em 01/12/2026 (noite)
+
+- Local: 20 provas (P01, P03–P21; P02 retirada), 79 páginas extraídas e anonimizadas em `~/provas_privadas/paginas/` (privado). A P01 deu avisos de estrutura no `pdfimages` (conferir as páginas). Chave em `~/provas_privadas/chave.csv` (Pnn ↔ Ann, um aluno por prova). Piloto = P04.
+- Falta: copiar para `dataset/originais/`, preencher `dataset/provas.csv` (P04 + 3 no dev), caixas no Label Studio a partir de 02/12.
+- NPAD: repositório em `~/ocr_math`, venv recriado em `~/ocr_math/.venv` (o primeiro foi parar em `~/.venv`); download dos pesos bf16 em segundo plano (`setsid nohup`), que ao terminar submete `npad/fumaca.sbatch`. Log em `~/ocr_math/logs/download.log`.
+
+## Para retomar (02/12)
+
+1. NPAD: `du -sh ~/modelos/Qwen3.5-35B-A3B` (~72 GB), `tail logs/download.log`, `sacct -X -S today`, ler `fumaca_<job>/fumaca.json`. Se o download parou no logout, repetir o comando (o `hf download` retoma).
+2. Previsões anotadas: memória após a carga, segundos por resposta, determinismo.
+3. Local: cópia para `dataset/originais/`, `provas.csv`, caixas da P04 → `preparar_dataset.py` → transcrição (Claude) → validação.
+
 ## Próximos passos
 
 1. Local: `sudo apt install texlive-latex-extra latexmk` e `python -m pytest -q tests` (testa o caminho pdflatex).
