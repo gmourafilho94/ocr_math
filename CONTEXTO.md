@@ -64,6 +64,12 @@ Revisão da decisão do Ollama, pelo usuário, pensando em fidelidade e em testa
 - Falta: copiar para `dataset/originais/`, preencher `dataset/provas.csv` (P04 + 3 no dev), caixas no Label Studio a partir de 02/12.
 - NPAD: repositório em `~/ocr_math`, venv recriado em `~/ocr_math/.venv` (o primeiro foi parar em `~/.venv`); download dos pesos bf16 em segundo plano (`setsid nohup`), que ao terminar submete `npad/fumaca.sbatch`. Log em `~/ocr_math/logs/download.log`.
 
+## 02/12/2026: pesos e primeiro teste de fumaça
+
+- `hf download` no nó de login do NPAD abortou com `memory allocation ... failed` (o `hf_xet` paraleliza com buffers grandes e o login limita a memória por usuário). Pesos baixados no WSL em minutos e enviados com rsync. sha256 do `model.safetensors.index.json`: `d8d0b7ca…04205`.
+- Job 2309210: a carga dos 72 GB levou ~4 min (~320 MB/s da home); a memória da GPU aparece ocupada antes de os dados chegarem (tensores reservados vazios). Logo após a carga, falhou: o transformers 5 aplica **kernels do Hub** por padrão (`use_kernels=None` → ligado) e tenta baixar `kernels-community/activation`, impossível offline.
+- Correção: `use_kernels=False` no `from_pretrained` e `USE_HUB_KERNELS=NO` no `ambiente.sh`. Além de offline, kernels baixados em tempo de execução seriam código fora das versões fixadas. Gravado como `kernels_hub: false` na descrição do leitor.
+
 ## Para retomar (02/12)
 
 1. NPAD: `du -sh ~/modelos/Qwen3.5-35B-A3B` (~72 GB), `tail logs/download.log`, `sacct -X -S today`, ler `fumaca_<job>/fumaca.json`. Se o download parou no logout, repetir o comando (o `hf download` retoma).

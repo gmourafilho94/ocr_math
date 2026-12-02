@@ -11,6 +11,7 @@ export MODELO=${MODELO:-$HOME/modelos/Qwen3.5-35B-A3B}   # pesos bf16 (~72 GB): 
 # nós de computação provavelmente sem internet: tudo baixado antes, no nó de login
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
+export USE_HUB_KERNELS=NO          # transformers 5: não baixar kernels do Hub (offline e fora das versões fixadas)
 export PYTHONUNBUFFERED=1
 
 echo "=== $(date) | $(hostname) | job ${SLURM_JOB_ID:-local} | modelo ${MODELO}"

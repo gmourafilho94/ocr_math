@@ -132,14 +132,17 @@ class LeitorTransformers(Leitor):
         self.processor = AutoProcessor.from_pretrained(modelo, **kw)
         self.model = AutoModelForImageTextToText.from_pretrained(
             str(Path(modelo).expanduser()) if Path(modelo).expanduser().exists() else modelo,
-            dtype=torch.bfloat16, device_map="auto")
+            dtype=torch.bfloat16, device_map="auto",
+            # Sem kernels baixados do Hub em tempo de execução (o transformers 5 liga por padrão):
+            # seriam código fora das versões fixadas, e o nó de computação é offline.
+            use_kernels=False)
         self.model.eval()
         torch.cuda.synchronize()
         self.segundos_carga = time.perf_counter() - t0
         self.merge = getattr(self.processor.image_processor, "merge_size", 2)
         self.descricao = {"backend": "transformers", "modelo": modelo, "dtype": "bfloat16",
                           "raciocinio": raciocinio, "max_tokens": max_tokens, "max_pixels": max_pixels,
-                          "amostrar": amostrar, "seed": seed, "segundos_carga": round(self.segundos_carga, 1),
+                          "amostrar": amostrar, "seed": seed, "kernels_hub": False, "segundos_carga": round(self.segundos_carga, 1),
                           "memoria_pesos_gb": round(torch.cuda.memory_allocated() / 2**30, 2),
                           "gpu": torch.cuda.get_device_name(0), "transformers": transformers.__version__,
                           "torch": torch.__version__, "cuda": torch.version.cuda, **_identidade_pesos(modelo)}
