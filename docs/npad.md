@@ -49,9 +49,9 @@ Anote a **previsão antes** de cada teste e o resultado depois.
 | 3 | Ambiente | uv + `requirements-gpu.txt`; num job: `python -c "import torch; print(torch.cuda.is_available(), torch.version.cuda)"` | | |
 | 4 | Disco | `quota -s` (ou `lfs quota`), `df -h ~ /scratch*`, `du -sh ~/*` | | |
 | 5 | Internet no nó de computação | `srun -p gpu-4-h200 --gres=gpu:1 -t 5 curl -sI https://huggingface.co \| head -1` | | |
-| 6 | Qwen: carga, 1 imagem, determinismo, várias imagens, raciocínio, prompt fixo | `sbatch npad/fumaca.sbatch` → `fumaca_<job>/fumaca.json` | | |
+| 6 | Qwen: carga, 1 imagem, determinismo, várias imagens, raciocínio, prompt fixo | `sbatch npad/fumaca.sbatch` → `fumaca_<job>/fumaca.json` | | Job 2309403 (02/12, gpunode4): carga 13 s com o cache de páginas do nó (a frio, job 2309210: ~4 min); 65,4 GiB de pesos na GPU, 65,6 máx.; ~25 tokens/s (implementação de referência da atenção linear, sem `flash-linear-attention`); 252 tokens por imagem sintética de 900×300; determinístico; duas imagens citadas; raciocínio 1541 tokens em 59 s contra 17 em 0,7 s; prompt fixo gera `align*` que compila. Pico 180 W, 61% de uso |
 | 7 | Lote mínimo + histórico | `EXTRA="--limite 3" SPLIT=dev NOME=fumaca sbatch npad/pipeline.sbatch`; depois `sacct -j JOB` | | |
-| 8 | Compilador no nó | `pdflatex --version` dentro de um job (TinyTeX abaixo) | | |
+| 8 | Compilador no nó | `pdflatex --version` dentro de um job (TinyTeX abaixo) | | OK: o `prompt_fixo` do job 2309403 compilou com `pdflatex` no nó |
 
 No teste 6, olhar no `fumaca.json`: `segundos_carga` e `memoria_pesos_gb` (em `leitor`), `segundos`, `tokens_por_s`, `tokens_imagem` e `memoria_max_gb` de cada caso, `deterministico`, se `duas_imagens` cita as **duas** imagens, quantos tokens o raciocínio gasta, `prob_min` (o token menos confiante) e se o `prompt_fixo` compila.
 
