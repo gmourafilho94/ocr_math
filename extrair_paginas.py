@@ -21,14 +21,14 @@ import tempfile
 from pathlib import Path
 
 
-def listar(pdf: Path) -> list[dict]:
+def listar(pdf: Path) -> tuple[list[dict], str]:
     r = subprocess.run(["pdfimages", "-list", str(pdf)], capture_output=True, text=True, check=True)
     imgs = []
     for linha in r.stdout.splitlines()[2:]:
         c = linha.split()
         if len(c) >= 14:
             imgs.append({"pagina": int(c[0]), "tipo": c[2], "enc": c[8], "x_ppi": c[12], "y_ppi": c[13]})
-    return imgs
+    return imgs, r.stderr.strip()
 
 
 def main():
@@ -44,20 +44,27 @@ def main():
         if not re.fullmatch(r"P\d+", prova):
             print(f"pulando {pdf.name}: nome deveria ser o id da prova (P04.pdf)")
             continue
-        imgs = listar(pdf)
+        imgs, avisos = listar(pdf)
+        if avisos:
+            print(f"AVISO {pdf.name}: o pdfimages reclamou da estrutura do PDF "
+                  f"({len(avisos.splitlines())} mensagens, ex.: {avisos.splitlines()[0]})")
+            ok = False
         paginas = [i["pagina"] for i in imgs if i["tipo"] == "image"]
         if len(paginas) != len(set(paginas)) or any(i["enc"] != "jpeg" for i in imgs if i["tipo"] == "image"):
             print(f"ATENÇÃO {pdf.name}: não é uma imagem JPEG por página; extraia com pdftoppm -r 300")
             ok = False
             continue
-        with tempfile.TemporaryDirectory() as d:
-            subprocess.run(["pdfimages", "-j", str(pdf), f"{d}/x"], check=True)
+        # temporário DENTRO da saída: mesmo disco (rename funciona) e as páginas com nome não
+        # passam pelo /tmp
+        with tempfile.TemporaryDirectory(dir=a.saida) as d:
+            subprocess.run(["pdfimages", "-j", str(pdf), f"{d}/x"], check=True, capture_output=True)
             arquivos = sorted(Path(d).glob("x-*.jpg"))
             for img, arq in zip([i for i in imgs if i["tipo"] == "image"], arquivos):
                 if a.pular_capa and img["pagina"] == 1:
                     continue
                 arq.rename(a.saida / f"{prova}_pag{img['pagina']}.jpg")
-        print(f"{pdf.name}: {len(paginas)} páginas, {imgs[0]['x_ppi']} ppi")
+        print(f"{pdf.name}: {len(paginas)} páginas ({', '.join(str(p) for p in paginas)}), "
+              f"{'/'.join(sorted({i['x_ppi'] for i in imgs}))} ppi")
     sys.exit(0 if ok else 1)
 
 
