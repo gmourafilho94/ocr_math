@@ -100,7 +100,7 @@ O `avaliar.py` olha a linha emparelhada na saída do modelo: contém o `escrito`
 1. Caixas no Label Studio (~3 min por página).
 2. Export JSON + páginas anonimizadas → `preparar_dataset.py` → recortes e manifesto.
 3. Pré-anotação (Claude) dos `.tex`, **sem** `erros_aluno`. Registrar `pre_anotado: claude`. **Nunca pré-anotar o teste com o Qwen.**
-4. Validação humana no VS Code, prévia ao lado da foto.
+4. Validação humana: `python ferramentas/folha_revisao.py P04` gera `dataset/revisao/P04.pdf` (recorte + rótulo compilado com linhas numeradas + observações); divergências apontadas por amostra e linha.
 5. **Passada do corretor**, separada: preencher `erros_aluno` e confirmar que cada erro está preservado no rótulo.
 
 - **Viés da pré-anotação (10%)**: sortear de antemão (ex.: uma por prova) e transcrever do zero **antes** de ver a versão do Claude. Reportar correções médias e erros do aluno sobrecorrigidos pela pré-anotação.
