@@ -85,6 +85,13 @@ Revisão da decisão do Ollama, pelo usuário, pensando em fidelidade e em testa
 - `dataset/provas.csv` só com a P04 (matéria em branco). Faltam: matérias e as 3 outras provas do dev.
 - Anotação continua em outro computador Linux: cópia de `~/.local/share/label-studio` (tar), Label Studio 1.23.2. O trabalho volta como export JSON.
 
+## 03/12/2026: P04 validada; primeiros jobs reais
+
+- Validação humana da P04: 2 correções em 9 rótulos pré-anotados pelo Claude. Q2: a pré-anotação escreveu 1296 (o certo) onde o aluno escreveu 1290 = **sobrecorreção da própria pré-anotação**. Q1.4: manteve uma raiz que o aluno apagou. Ambas viraram casos de teste (rasura, erro do aluno).
+- `prompts/leitor_v2.txt`: só princípios (sem convenções de notação, sem Sarrus, sem a proibição do &; "questão" em vez de "questão aberta"; omite também o apagado). Comparado com o v1 no dev.
+- `ferramentas/folha_revisao.py`: PDF de revisão (recorte + rótulo compilado com linhas numeradas).
+- NPAD: jobs 2311626 (v1, enviado pelo usuário) e 2311630 (NOME=p04_v2) na fila da gpu-4-h200, P04 sem a Q1.3 rotulada.
+
 ## Para retomar (02/12)
 
 1. NPAD: `du -sh ~/modelos/Qwen3.5-35B-A3B` (~72 GB), `tail logs/download.log`, `sacct -X -S today`, ler `fumaca_<job>/fumaca.json`. Se o download parou no logout, repetir o comando (o `hf download` retoma).
