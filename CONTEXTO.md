@@ -77,6 +77,14 @@ Revisão da decisão do Ollama, pelo usuário, pensando em fidelidade e em testa
 - Pendente de convenção: contas armadas; traço de simplificação (cancelamento) sobre números, visto na P04_Q5c (proposta: transcrever os números e marcar `tem_anotacao_grafica`).
 - Prompt (debate de 02/12): em vez de acrescentar regras de borda, a proposta é um `leitor_v2.txt` só com princípios (sem convenções de notação, que ficam com o normalizador), comparado com o v1 no dev.
 
+## Estado em 03/12/2026 (tarde)
+
+- NPAD: testes de fumaça 6, 7 e 8 ok (leitor, pipeline 2 com rascunhos sabotados, pdflatex no nó). Ver docs/npad.md.
+- P04 (piloto, dev): caixas prontas (export em `export_p04.json`, fora do git); 10 amostras, 9 transcritas pelo Claude em `dataset/rotulos/` (todas compilam). Amostra cega sorteada: **P04_Q1.3** (versão do Claude em `dataset/pre_anotacao_cega/`, não abrir antes de transcrever do zero). Dúvidas de leitura no `observacoes` do manifesto.
+- Convenções novas no guia v2: conta armada, fatoração/divisão, cancelamento, lápis apagado; `conta_complementar` dentro da resposta vira `regioes_internas`.
+- `dataset/provas.csv` só com a P04 (matéria em branco). Faltam: matérias e as 3 outras provas do dev.
+- Anotação continua em outro computador Linux: cópia de `~/.local/share/label-studio` (tar), Label Studio 1.23.2. O trabalho volta como export JSON.
+
 ## Para retomar (02/12)
 
 1. NPAD: `du -sh ~/modelos/Qwen3.5-35B-A3B` (~72 GB), `tail logs/download.log`, `sacct -X -S today`, ler `fumaca_<job>/fumaca.json`. Se o download parou no logout, repetir o comando (o `hf download` retoma).
