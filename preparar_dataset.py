@@ -49,7 +49,7 @@ PADRAO_QUESTAO = re.compile(r"^Q(?P<num>\d+)(?:(?P<item>[a-z])|\.(?P<sub>\d+))?$
 # campos que vêm das caixas (sempre recalculados); o resto do manifesto é do anotador
 DERIVADOS = {"amostra_id", "prova_id", "aluno_id", "materia", "split", "questao", "item",
              "recortes", "regioes", "n_imagens", "n_complementares", "foto_original",
-             "contexto", "tem_marca_professor", "questao_objetiva", "em_branco", "rotulo", "n_linhas"}
+             "contexto", "regioes_internas", "tem_marca_professor", "questao_objetiva", "em_branco", "rotulo", "n_linhas"}
 
 PADROES_ANOTADOR = {
     "enunciado": "", "linhas_complementares": [], "linhas_com_erro": [], "erros_aluno": [],
@@ -107,6 +107,16 @@ def regioes_da_tarefa(tarefa: dict, avisos: list) -> list[dict]:
     return regs
 
 
+def fracao_dentro(a: dict, b: dict) -> float:
+    """Fração da área da caixa a que está dentro da caixa b (mesma página)."""
+    if a["arquivo"] != b["arquivo"]:
+        return 0.0
+    (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = a["px"], b["px"]
+    w, h = min(ax1, bx1) - max(ax0, bx0), min(ay1, by1) - max(ay0, by0)
+    area = max((ax1 - ax0) * (ay1 - ay0), 1)
+    return max(w, 0) * max(h, 0) / area
+
+
 def ler_provas(caminho: Path) -> dict:
     if not caminho.exists():
         return {}
@@ -148,6 +158,14 @@ def main():
             if reg.get("questao"):
                 grupos[(prova, reg["questao"].strip().replace(" ", ""))].append(reg)
 
+    # conteúdo de uma questão dentro da resposta de OUTRA: sairia no recorte errado
+    todas = [(q, r) for (_, q), rs in grupos.items() for r in rs if r["rotulo"] in ("resposta", "conta_complementar")]
+    for q1, r1 in todas:
+        for q2, r2 in todas:
+            if q1 != q2 and r2["rotulo"] == "resposta" and fracao_dentro(r1, r2) > 0.5:
+                avisos.append(f"{r1['arquivo']}: caixa '{r1['rotulo']}' {q1} ({r1['id']}) está dentro da "
+                              f"resposta {q2} ({r2['id']}): sairia no recorte da {q2}")
+
     existentes = {l["amostra_id"]: l for l in ler_jsonl(ds / "manifesto.jsonl")}
     novas = {}
     for (prova, questao), regs in sorted(grupos.items()):
@@ -159,6 +177,14 @@ def main():
         ordem = lambda r: (r["pagina"], r["px"][1], r["px"][0])
         resp = sorted([r for r in regs if r["rotulo"] == "resposta"], key=ordem)
         comp = sorted([r for r in regs if r["rotulo"] == "conta_complementar"], key=ordem)
+        # conta (ex.: armada) DENTRO da resposta da mesma questão: já está no recorte da resposta.
+        # Não vira recorte próprio (seria transcrita duas vezes); fica registrada como região interna.
+        internas = [c for c in comp if any(fracao_dentro(c, r) > 0.5 for r in resp)]
+        comp = [c for c in comp if c not in internas]
+        for c in internas:
+            if max(fracao_dentro(c, r) for r in resp) < 0.98:
+                avisos.append(f"{prova}_{questao}: conta {c['id']} passa da borda da resposta "
+                              "(estenda a caixa da resposta para não cortar a conta)")
         perg = sorted([r for r in regs if r["rotulo"] == "pergunta"], key=ordem)
         if not (resp or comp or perg):
             continue  # só enunciado (Q5 compartilhado): entra como contexto dos itens Q5a, Q5b…
@@ -209,6 +235,8 @@ def main():
             "n_complementares": sum(r["tipo"] == "conta_complementar" for r in regioes),
             "foto_original": sorted({r["arquivo"] for r in regioes}),
             "contexto": contexto,
+            "regioes_internas": [{"arquivo": r["arquivo"], "pagina": r["pagina"], "caixa_px": list(r["px"]),
+                                  "tipo": r["rotulo"], "id_label_studio": r["id"]} for r in internas],
             "tem_marca_professor": any(r["marca_professor"] for r in regioes),
             "questao_objetiva": objetiva,
             "em_branco": not resp,

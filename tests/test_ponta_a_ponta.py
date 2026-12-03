@@ -48,6 +48,7 @@ def test_ponta_a_ponta(tmp_path, motor):
             + caixa("p5", "pergunta", 5, 94, 40, 2, "Q1.5") + caixa("r5", "resposta", 50, 94, 40, 4, "Q1.5"))
     res2 = (caixa("q2e", "enunciado", 5, 2, 90, 5, "Q2", objetiva=True) + caixa("q2r", "resposta", 5, 50, 90, 10, "Q2")
             + caixa("q2c", "conta_complementar", 60, 80, 30, 10, "Q2")
+            + caixa("q2i", "conta_complementar", 10, 52, 20, 5, "Q2")   # conta armada dentro da resposta
             + caixa("q1x", "resposta", 5, 10, 90, 10, "Q1c")   # continuação da Q1c na página 2
             + caixa("dup", "resposta", 5, 10, 90, 10, "Q1c"))  # duplicada de propósito
     export = [{"id": 1, "data": {"image": "/data/upload/1/09e8dcb6-P90_pag1.jpg"},
@@ -68,6 +69,7 @@ def test_ponta_a_ponta(tmp_path, motor):
     assert man["P90_Q1c"]["n_imagens"] == 3  # 1 na pág. 1 + 2 na pág. 2 (inclui a duplicada)
     assert [r["pagina"] for r in man["P90_Q1c"]["regioes"]] == [1, 2, 2]
     assert man["P90_Q2"]["regioes"][-1]["tipo"] == "conta_complementar"
+    assert man["P90_Q2"]["n_complementares"] == 1 and len(man["P90_Q2"]["regioes_internas"]) == 1
     assert man["P90_Q1a"]["contexto"][0]["tipo"] == "enunciado"
     assert (ds / "recortes" / "P90_Q1a_1.png").exists()
     with Image.open(ds / "recortes" / "P90_Q1a_1.png") as im:

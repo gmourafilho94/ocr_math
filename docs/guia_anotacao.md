@@ -15,7 +15,7 @@ Interface em `ferramentas/label_studio.xml`.
 | Rótulo | Uso |
 |---|---|
 | `resposta` | Uma caixa por **região contínua** de resposta. Dividir só quando o conteúdo está fisicamente em outro lugar (outra área ou outra página). Nunca partir uma linha ao meio para desviar de marcas do professor. |
-| `conta_complementar` | Contas fora da área da resposta. Entram na amostra **depois** dos recortes de resposta. |
+| `conta_complementar` | Contas auxiliares (ex.: contas armadas), com o `questao` a que pertencem. **Fora** da resposta: viram recorte próprio, depois dos de resposta. **Dentro** da caixa da resposta da mesma questão: não viram recorte (já estão no da resposta; seriam transcritas duas vezes); ficam em `regioes_internas` no manifesto. A caixa da resposta deve conter a conta inteira (o script avisa se a conta passar da borda ou cair na resposta de outra questão). |
 | `pergunta` | Uma caixa por item. |
 | `enunciado` | Enunciado compartilhado pelos itens (`Q5`). |
 
@@ -66,14 +66,14 @@ python validador.py dataset/rotulos/*.tex
 
 ## 3. Manifesto (`dataset/manifesto.jsonl`)
 
-Gerado por `preparar_dataset.py`; uma linha por item. Campos **derivados das caixas** (recalculados a cada execução): `amostra_id`, `prova_id`, `aluno_id`, `materia`, `split`, `questao`, `item`, `recortes`, `regioes`, `n_imagens`, `n_complementares`, `foto_original`, `contexto`, `tem_marca_professor`, `questao_objetiva`, `em_branco`, `rotulo`, `n_linhas`.
+Gerado por `preparar_dataset.py`; uma linha por item. Campos **derivados das caixas** (recalculados a cada execução): `amostra_id`, `prova_id`, `aluno_id`, `materia`, `split`, `questao`, `item`, `recortes`, `regioes`, `n_imagens`, `n_complementares`, `foto_original`, `contexto`, `regioes_internas`, `tem_marca_professor`, `questao_objetiva`, `em_branco`, `rotulo`, `n_linhas`.
 
 Campos **do anotador** (preservados):
 
 | Campo | Conteúdo |
 |---|---|
 | `enunciado` | texto do enunciado + pergunta (transcrito dos recortes em `dataset/contexto/`) |
-| `linhas_complementares` | números das linhas (a partir de 1) que vieram de contas complementares |
+| `linhas_complementares` | números das linhas (a partir de 1) que vieram de contas complementares, de fora ou de dentro da resposta |
 | `erros_aluno` | **passada do corretor**: lista de `{"linha": n, "escrito": "...", "correto": "..."}` |
 | `linhas_com_erro` | números das linhas com erro do aluno (derivável de `erros_aluno`) |
 | `linhas_com_rasura` | números das linhas onde havia trecho riscado |
