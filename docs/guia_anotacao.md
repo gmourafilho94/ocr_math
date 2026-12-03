@@ -19,7 +19,7 @@ Interface em `ferramentas/label_studio.xml`.
 | `pergunta` | Uma caixa por item. |
 | `enunciado` | Enunciado compartilhado pelos itens (`Q5`). |
 
-- Campo `questao` em **toda** caixa: `Q5` para o enunciado compartilhado; `Q5a`, `Q5b`… para pergunta e resposta; `Q3` para questão sem itens. Confirmar com **Enter** (os campos por região ficam abaixo da imagem).
+- Campo `questao` em **toda** caixa: `Q5` para o enunciado compartilhado; `Q5a`, `Q5b`… para pergunta e resposta; `Q3` para questão sem itens. Subitens numerados como na prova (`Q1.1`, `Q1.2`) também valem. Confirmar com **Enter** (os campos por região ficam abaixo da imagem).
 - Marcas do professor dentro da caixa: deixar e marcar `tem_marca_professor`. Não pintar de branco.
 - **Questão objetiva (múltipla escolha) com cálculo**: enunciado + alternativas numa caixa `pergunta` (ou `enunciado`, se compartilhado por itens), com a opção `questao_objetiva` marcada em qualquer caixa da questão (basta uma). As contas do aluno, inclusive no verso, são caixas `resposta` com o `questao` da questão (não `conta_complementar`: são a própria resposta). O X na alternativa não é transcrito.
 - Objetiva **só com o X**, sem conta: não anotar nada. Contas soltas sem como saber a que questão pertencem: não anotar.

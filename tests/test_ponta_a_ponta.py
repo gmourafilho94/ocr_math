@@ -44,7 +44,8 @@ def test_ponta_a_ponta(tmp_path, motor):
             + caixa("p2", "pergunta", 5, 35, 90, 3, "Q1b") + caixa("r2", "resposta", 5, 40, 90, 20, "Q1b")
             + caixa("p3", "pergunta", 5, 62, 90, 3, "Q1c") + caixa("r3", "resposta", 5, 66, 90, 20, "Q1c")
             + caixa("r3", "resposta", 5, 66, 90, 20, "Q1c")[:0]  # (sem duplicata real)
-            + caixa("p4", "pergunta", 5, 90, 90, 3, "Q1d"))   # Q1d em branco
+            + caixa("p4", "pergunta", 5, 90, 90, 3, "Q1d")    # Q1d em branco
+            + caixa("p5", "pergunta", 5, 94, 40, 2, "Q1.5") + caixa("r5", "resposta", 50, 94, 40, 4, "Q1.5"))
     res2 = (caixa("q2e", "enunciado", 5, 2, 90, 5, "Q2", objetiva=True) + caixa("q2r", "resposta", 5, 50, 90, 10, "Q2")
             + caixa("q2c", "conta_complementar", 60, 80, 30, 10, "Q2")
             + caixa("q1x", "resposta", 5, 10, 90, 10, "Q1c")   # continuação da Q1c na página 2
@@ -58,7 +59,8 @@ def test_ponta_a_ponta(tmp_path, motor):
     out = rodar("preparar_dataset.py", str(tmp_path / "export.json"), "--dataset", str(ds))
     assert "duplicada" in out
     man = {l["amostra_id"]: l for l in ler_jsonl(ds / "manifesto.jsonl")}
-    assert set(man) == {"P90_Q1a", "P90_Q1b", "P90_Q1c", "P90_Q1d", "P90_Q2"}
+    assert set(man) == {"P90_Q1a", "P90_Q1b", "P90_Q1c", "P90_Q1d", "P90_Q1.5", "P90_Q2"}
+    assert man["P90_Q1.5"]["item"] == "5" and man["P90_Q1.5"]["contexto"][0]["tipo"] == "enunciado"
     assert man["P90_Q1d"]["em_branco"]
     assert man["P90_Q1a"]["tem_marca_professor"] and man["P90_Q1a"]["split"] == "dev"
     assert man["P90_Q2"]["questao_objetiva"] and not man["P90_Q1a"]["questao_objetiva"]

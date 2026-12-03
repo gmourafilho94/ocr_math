@@ -43,7 +43,8 @@ from comum import ler_jsonl, escrever_jsonl, RAIZ
 
 PADRAO_ARQUIVO = re.compile(r"(?P<prova>P\d+)[_-]pag(?P<pagina>\d+)", re.I)
 PREFIXO_LS = re.compile(r"^[0-9a-f]{8}-")
-PADRAO_QUESTAO = re.compile(r"^Q(?P<num>[\w.]+?)(?P<item>[a-z])?$")
+# Q5 (questão), Q5a (item com letra) ou Q1.2 (subitem numerado, como na prova): item = "a" ou "2"
+PADRAO_QUESTAO = re.compile(r"^Q(?P<num>\d+)(?:(?P<item>[a-z])|\.(?P<sub>\d+))?$")
 
 # campos que vêm das caixas (sempre recalculados); o resto do manifesto é do anotador
 DERIVADOS = {"amostra_id", "prova_id", "aluno_id", "materia", "split", "questao", "item",
@@ -152,8 +153,9 @@ def main():
     for (prova, questao), regs in sorted(grupos.items()):
         q = PADRAO_QUESTAO.match(questao)
         if not q:
-            avisos.append(f"{prova}: questao '{questao}' fora do padrão Q5 / Q5a")
+            avisos.append(f"{prova}: questao '{questao}' fora do padrão Q5 / Q5a / Q1.2")
             continue
+        item = q.group("item") or q.group("sub") or ""
         ordem = lambda r: (r["pagina"], r["px"][1], r["px"][0])
         resp = sorted([r for r in regs if r["rotulo"] == "resposta"], key=ordem)
         comp = sorted([r for r in regs if r["rotulo"] == "conta_complementar"], key=ordem)
@@ -162,14 +164,14 @@ def main():
             continue  # só enunciado (Q5 compartilhado): entra como contexto dos itens Q5a, Q5b…
         amostra_id = f"{prova}_{questao}"
         # enunciado: o compartilhado (Q5) para itens; o próprio, para questão sem itens (Q3)
-        compartilhado = grupos.get((prova, f"Q{q.group('num')}"), []) if q.group("item") else []
-        enun = compartilhado if q.group("item") else regs
+        compartilhado = grupos.get((prova, f"Q{q.group('num')}"), []) if item else []
+        enun = compartilhado if item else regs
         # objetiva: marcada em qualquer caixa da questão (pergunta, resposta ou enunciado compartilhado)
         objetiva = any(r.get("objetiva") for r in regs + compartilhado)
         enun = sorted([r for r in enun if r["rotulo"] == "enunciado"], key=ordem)
         if len(perg) > 1:
             avisos.append(f"{amostra_id}: {len(perg)} caixas de pergunta (o guia pede uma por item)")
-        if not perg:
+        if not perg and not (enun and not item):  # questão sem itens pode ter só o enunciado
             avisos.append(f"{amostra_id}: sem caixa de pergunta")
         if comp and not resp:
             avisos.append(f"{amostra_id}: conta complementar sem resposta")
@@ -202,7 +204,7 @@ def main():
         linha.update({
             "amostra_id": amostra_id, "prova_id": prova, "aluno_id": info.get("aluno_id", ""),
             "materia": info.get("materia", ""), "split": info.get("split", ""),
-            "questao": f"Q{q.group('num')}", "item": q.group("item") or "",
+            "questao": f"Q{q.group('num')}", "item": item,
             "recortes": recortes, "regioes": regioes, "n_imagens": sum(r["tipo"] == "resposta" for r in regioes),
             "n_complementares": sum(r["tipo"] == "conta_complementar" for r in regioes),
             "foto_original": sorted({r["arquivo"] for r in regioes}),
