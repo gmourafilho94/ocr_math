@@ -1,4 +1,4 @@
-# Guia de anotação — versão 1
+# Guia de anotação — versão 2
 
 > Versionado. Quando uma regra mudar: suba a versão, registre a mudança no fim deste arquivo e
 > **reanote as amostras anteriores** (campo `versao_guia` do manifesto).
@@ -21,6 +21,8 @@ Interface em `ferramentas/label_studio.xml`.
 
 - Campo `questao` em **toda** caixa: `Q5` para o enunciado compartilhado; `Q5a`, `Q5b`… para pergunta e resposta; `Q3` para questão sem itens. Confirmar com **Enter** (os campos por região ficam abaixo da imagem).
 - Marcas do professor dentro da caixa: deixar e marcar `tem_marca_professor`. Não pintar de branco.
+- **Questão objetiva (múltipla escolha) com cálculo**: enunciado + alternativas numa caixa `pergunta` (ou `enunciado`, se compartilhado por itens), com a opção `questao_objetiva` marcada em qualquer caixa da questão (basta uma). As contas do aluno, inclusive no verso, são caixas `resposta` com o `questao` da questão (não `conta_complementar`: são a própria resposta). O X na alternativa não é transcrito.
+- Objetiva **só com o X**, sem conta: não anotar nada. Contas soltas sem como saber a que questão pertencem: não anotar.
 - Item com `pergunta` e sem `resposta` = **em branco** (registrado no manifesto, não vira amostra).
 - Clicar em Submit/Update antes de exportar; apagar anotações antigas (senão o export traz duplicadas).
 - Arquivos das páginas: `P04_pag3.jpg` (prova com dois dígitos, página a partir de 1). O `pdfimages` numera a partir de 000: conferir visualmente ao renomear.
@@ -44,7 +46,7 @@ Interface em `ferramentas/label_studio.xml`.
 | Desenho que faz parte da resposta | `\text{[figura]}`; `tem_figura` |
 | Trecho ilegível | `\text{[ilegível]}`, sem adivinhar |
 | Marca do professor | nunca transcrita; `tem_marca_professor` |
-| Contas armadas, lápis apagado | a definir (depende de incluir o rascunho de objetivas) |
+| Contas armadas, lápis apagado | a definir no primeiro caso (objetivas entram no dataset desde a v2) |
 
 `[ilegível]` e `[figura]` vão **dentro de `\text{}`**: fora dele, compilam mas viram letras de variável em itálico, e o mesmo marcador apareceria de dois jeitos nos rótulos e nas saídas (o `validador.py` avisa).
 
@@ -64,7 +66,7 @@ python validador.py dataset/rotulos/*.tex
 
 ## 3. Manifesto (`dataset/manifesto.jsonl`)
 
-Gerado por `preparar_dataset.py`; uma linha por item. Campos **derivados das caixas** (recalculados a cada execução): `amostra_id`, `prova_id`, `aluno_id`, `materia`, `split`, `questao`, `item`, `recortes`, `regioes`, `n_imagens`, `n_complementares`, `foto_original`, `contexto`, `tem_marca_professor`, `em_branco`, `rotulo`, `n_linhas`.
+Gerado por `preparar_dataset.py`; uma linha por item. Campos **derivados das caixas** (recalculados a cada execução): `amostra_id`, `prova_id`, `aluno_id`, `materia`, `split`, `questao`, `item`, `recortes`, `regioes`, `n_imagens`, `n_complementares`, `foto_original`, `contexto`, `tem_marca_professor`, `questao_objetiva`, `em_branco`, `rotulo`, `n_linhas`.
 
 Campos **do anotador** (preservados):
 
@@ -103,4 +105,5 @@ O `avaliar.py` olha a linha emparelhada na saída do modelo: contém o `escrito`
 
 ## Histórico
 
+- **v2 (03/12/2026)**: questões objetivas com cálculo entram no dataset (`questao_objetiva`, relatadas como subgrupo); alternativas são contexto. Não muda a transcrição: amostras da v1 não precisam ser refeitas.
 - **v1 (01/12/2026)**: convenções do piloto (P04_Q5a); `[ilegível]`/`[figura]` dentro de `\text{}` (padronização); campo `erros_aluno` com trechos escrito/correto.

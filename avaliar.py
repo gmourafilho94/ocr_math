@@ -46,6 +46,7 @@ GRUPOS = {  # relatórios separados: nome -> função da amostra
     "n_imagens>1": lambda s: (s.get("n_imagens") or 0) > 1,
     "layout_colunas": lambda s: bool(s.get("layout_colunas")),
     "tem_marca_professor": lambda s: bool(s.get("tem_marca_professor")),
+    "questao_objetiva": lambda s: bool(s.get("questao_objetiva")),
     "com_rasura": lambda s: bool(s.get("linhas_com_rasura")),
     "com_complementar": lambda s: bool(s.get("linhas_complementares")),
     "com_erro_aluno": lambda s: bool(s.get("linhas_com_erro") or s.get("erros_aluno")),

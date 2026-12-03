@@ -48,7 +48,7 @@ PADRAO_QUESTAO = re.compile(r"^Q(?P<num>[\w.]+?)(?P<item>[a-z])?$")
 # campos que vêm das caixas (sempre recalculados); o resto do manifesto é do anotador
 DERIVADOS = {"amostra_id", "prova_id", "aluno_id", "materia", "split", "questao", "item",
              "recortes", "regioes", "n_imagens", "n_complementares", "foto_original",
-             "contexto", "tem_marca_professor", "em_branco", "rotulo", "n_linhas"}
+             "contexto", "tem_marca_professor", "questao_objetiva", "em_branco", "rotulo", "n_linhas"}
 
 PADROES_ANOTADOR = {
     "enunciado": "", "linhas_complementares": [], "linhas_com_erro": [], "erros_aluno": [],
@@ -88,6 +88,7 @@ def regioes_da_tarefa(tarefa: dict, avisos: list) -> list[dict]:
             reg["questao"] = " ".join(v.get("text", [])).strip()
         elif r["type"] == "choices":
             reg["marca"] = "tem_marca_professor" in v.get("choices", [])
+            reg["objetiva"] = "questao_objetiva" in v.get("choices", [])
     regs = []
     for rid, reg in por_id.items():
         if "rotulo" not in reg:
@@ -161,7 +162,10 @@ def main():
             continue  # só enunciado (Q5 compartilhado): entra como contexto dos itens Q5a, Q5b…
         amostra_id = f"{prova}_{questao}"
         # enunciado: o compartilhado (Q5) para itens; o próprio, para questão sem itens (Q3)
-        enun = grupos.get((prova, f"Q{q.group('num')}"), []) if q.group("item") else regs
+        compartilhado = grupos.get((prova, f"Q{q.group('num')}"), []) if q.group("item") else []
+        enun = compartilhado if q.group("item") else regs
+        # objetiva: marcada em qualquer caixa da questão (pergunta, resposta ou enunciado compartilhado)
+        objetiva = any(r.get("objetiva") for r in regs + compartilhado)
         enun = sorted([r for r in enun if r["rotulo"] == "enunciado"], key=ordem)
         if len(perg) > 1:
             avisos.append(f"{amostra_id}: {len(perg)} caixas de pergunta (o guia pede uma por item)")
@@ -204,6 +208,7 @@ def main():
             "foto_original": sorted({r["arquivo"] for r in regioes}),
             "contexto": contexto,
             "tem_marca_professor": any(r["marca_professor"] for r in regioes),
+            "questao_objetiva": objetiva,
             "em_branco": not resp,
             "rotulo": f"rotulos/{amostra_id}.tex" if rotulo.exists() else "",
             "n_linhas": n_linhas,

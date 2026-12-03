@@ -11,13 +11,14 @@ from comum import ler_jsonl
 ROTULO = "\\begin{align*}\n\\text{a)}\\quad \\vec{BA} = \\langle 1, -4, 2 \\rangle \\\\\n= \\sqrt{21}\n\\end{align*}\n"
 
 
-def caixa(rid, rotulo, x, y, w, h, questao, marca=False):
+def caixa(rid, rotulo, x, y, w, h, questao, marca=False, objetiva=False):
     base = {"id": rid, "original_width": 1000, "original_height": 2000, "to_name": "image"}
     v = {"x": x, "y": y, "width": w, "height": h, "rotation": 0}
     r = [{**base, "type": "rectanglelabels", "from_name": "label", "value": {**v, "rectanglelabels": [rotulo]}},
          {**base, "type": "textarea", "from_name": "questao", "value": {**v, "text": [questao]}}]
-    if marca:
-        r.append({**base, "type": "choices", "from_name": "marca", "value": {**v, "choices": ["tem_marca_professor"]}})
+    escolhas = ["tem_marca_professor"] * marca + ["questao_objetiva"] * objetiva
+    if escolhas:
+        r.append({**base, "type": "choices", "from_name": "marca", "value": {**v, "choices": escolhas}})
     return r
 
 
@@ -44,7 +45,7 @@ def test_ponta_a_ponta(tmp_path, motor):
             + caixa("p3", "pergunta", 5, 62, 90, 3, "Q1c") + caixa("r3", "resposta", 5, 66, 90, 20, "Q1c")
             + caixa("r3", "resposta", 5, 66, 90, 20, "Q1c")[:0]  # (sem duplicata real)
             + caixa("p4", "pergunta", 5, 90, 90, 3, "Q1d"))   # Q1d em branco
-    res2 = (caixa("q2e", "enunciado", 5, 2, 90, 5, "Q2") + caixa("q2r", "resposta", 5, 50, 90, 10, "Q2")
+    res2 = (caixa("q2e", "enunciado", 5, 2, 90, 5, "Q2", objetiva=True) + caixa("q2r", "resposta", 5, 50, 90, 10, "Q2")
             + caixa("q2c", "conta_complementar", 60, 80, 30, 10, "Q2")
             + caixa("q1x", "resposta", 5, 10, 90, 10, "Q1c")   # continuação da Q1c na página 2
             + caixa("dup", "resposta", 5, 10, 90, 10, "Q1c"))  # duplicada de propósito
@@ -60,6 +61,8 @@ def test_ponta_a_ponta(tmp_path, motor):
     assert set(man) == {"P90_Q1a", "P90_Q1b", "P90_Q1c", "P90_Q1d", "P90_Q2"}
     assert man["P90_Q1d"]["em_branco"]
     assert man["P90_Q1a"]["tem_marca_professor"] and man["P90_Q1a"]["split"] == "dev"
+    assert man["P90_Q2"]["questao_objetiva"] and not man["P90_Q1a"]["questao_objetiva"]
+    assert not man["P90_Q2"]["tem_marca_professor"]  # objetiva não é marca do professor
     assert man["P90_Q1c"]["n_imagens"] == 3  # 1 na pág. 1 + 2 na pág. 2 (inclui a duplicada)
     assert [r["pagina"] for r in man["P90_Q1c"]["regioes"]] == [1, 2, 2]
     assert man["P90_Q2"]["regioes"][-1]["tipo"] == "conta_complementar"

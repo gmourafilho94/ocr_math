@@ -70,6 +70,13 @@ Revisão da decisão do Ollama, pelo usuário, pensando em fidelidade e em testa
 - Job 2309210: a carga dos 72 GB levou ~4 min (~320 MB/s da home); a memória da GPU aparece ocupada antes de os dados chegarem (tensores reservados vazios). Logo após a carga, falhou: o transformers 5 aplica **kernels do Hub** por padrão (`use_kernels=None` → ligado) e tenta baixar `kernels-community/activation`, impossível offline.
 - Correção: `use_kernels=False` no `from_pretrained` e `USE_HUB_KERNELS=NO` no `ambiente.sh`. Além de offline, kernels baixados em tempo de execução seriam código fora das versões fixadas. Gravado como `kernels_hub: false` na descrição do leitor.
 
+## 03/12/2026: questões objetivas entram no dataset (decisão em aberto nº 1)
+
+- Muitas provas são objetivas com as contas no verso. Excluí-las encolheria o dataset; são letra real com erros reais. Entram as objetivas **com cálculo atribuível** a uma questão; só com o X, ou contas soltas, ficam fora.
+- Enunciado + alternativas = contexto (`pergunta`/`enunciado`); contas = `resposta`. Opção nova `questao_objetiva` no Label Studio, em qualquer caixa da questão → campo derivado no manifesto → subgrupo no `avaliar.py` (objetivas × abertas, porque rascunho é mais bagunçado). Guia v2.
+- Pendente de convenção: contas armadas; traço de simplificação (cancelamento) sobre números, visto na P04_Q5c (proposta: transcrever os números e marcar `tem_anotacao_grafica`).
+- Prompt (debate de 02/12): em vez de acrescentar regras de borda, a proposta é um `leitor_v2.txt` só com princípios (sem convenções de notação, que ficam com o normalizador), comparado com o v1 no dev.
+
 ## Para retomar (02/12)
 
 1. NPAD: `du -sh ~/modelos/Qwen3.5-35B-A3B` (~72 GB), `tail logs/download.log`, `sacct -X -S today`, ler `fumaca_<job>/fumaca.json`. Se o download parou no logout, repetir o comando (o `hf download` retoma).
@@ -85,7 +92,7 @@ Revisão da decisão do Ollama, pelo usuário, pensando em fidelidade e em testa
 
 ## Decisões em aberto
 
-1. Incluir ou não o rascunho de questões objetivas (e convenções para contas armadas e lápis apagado).
+1. ~~Incluir o rascunho de objetivas~~ (sim, 03/12). Convenções para contas armadas, lápis apagado e cancelamento.
 2. Gatilhos extras para a nova tentativa, se a falha de compilação for rara.
 3. Confirmar que "RFC" = revisor com SFT.
 4. Lista final das equivalências do normalizador (congelar antes da avaliação; `VERSAO_NORMALIZADOR`).
