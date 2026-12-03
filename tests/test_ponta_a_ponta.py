@@ -87,11 +87,11 @@ def test_ponta_a_ponta(tmp_path, motor):
     comum = ["--manifesto", str(ds / "manifesto.jsonl"), "--split", "dev", "--backend", "simulado", "--motor", motor]
     out1 = rodar("gerar_rascunhos.py", *comum, "--saida", str(p1))
     preds1 = ler_jsonl(p1 / "predicoes.jsonl")
-    assert len(preds1) == 4
+    assert len(preds1) == 5
     falhas = [p for p in preds1 if not p["compila"]]
     assert falhas, "o simulado deveria quebrar ~1/3 dos rascunhos"
     rodar("gerar_rascunhos.py", *comum, "--saida", str(p1))  # retomada: nada a fazer
-    assert len(ler_jsonl(p1 / "predicoes.jsonl")) == 4
+    assert len(ler_jsonl(p1 / "predicoes.jsonl")) == 5
 
     rodar("loop_validador.py", *comum, "--rascunhos", str(p1), "--saida", str(p2))
     preds2 = {p["amostra_id"]: p for p in ler_jsonl(p2 / "predicoes.jsonl")}
