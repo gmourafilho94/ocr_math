@@ -93,6 +93,7 @@ def main():
     ap.add_argument("--com-enunciado", action="store_true",
                     help="inclui o enunciado no prompt (experimento: pode aumentar a sobrecorreção)")
     a = ap.parse_args()
+    a.prompt = a.prompt.resolve()  # caminho relativo (ex.: do sbatch) -> absoluto, para o meta
     checar_congelado(a.prompt, a.split)
 
     amostras = amostras_do_manifesto(a.manifesto, a.split, a.amostras)[:a.limite]

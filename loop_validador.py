@@ -45,6 +45,7 @@ def main():
     ap.add_argument("--max-tentativas", type=int, default=3, help="total, contando o rascunho")
     ap.add_argument("--gatilhos", nargs="+", choices=["compilacao", "formato"], default=["compilacao"])
     a = ap.parse_args()
+    a.prompt_retentativa = a.prompt_retentativa.resolve()
     checar_congelado(a.prompt_retentativa, a.split)
 
     metas = sorted((a.rascunhos).glob("meta_*.json"))
