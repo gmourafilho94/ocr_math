@@ -46,7 +46,10 @@ Interface em `ferramentas/label_studio.xml`.
 | Desenho que faz parte da resposta | `\text{[figura]}`; `tem_figura` |
 | Trecho ilegível | `\text{[ilegível]}`, sem adivinhar |
 | Marca do professor | nunca transcrita; `tem_marca_professor` |
-| Contas armadas, lápis apagado | a definir no primeiro caso (objetivas entram no dataset desde a v2) |
+| Conta armada (multiplicação, soma em coluna) | `\begin{array}{r} 36 \\ 36 \\ \hline 216 \\ 108 \\ \hline 1296 \end{array}`, uma linha lógica; algarismos de "vai um" omitidos; sinal de operação só se escrito |
+| Fatoração / divisão em chave | `\begin{array}{r\|l} 1200 & 2 \\ 600 & 2 \\ … \\ 1 & \end{array}`; divisão: `\begin{array}{r\|l} 1568 & 98 \\ \cline{2-2} 582 & 16 \end{array}` |
+| Cancelamento (traço sobre números que se simplificam) | números transcritos normalmente; `tem_anotacao_grafica` (não é rasura) |
+| Lápis apagado (vestígio fraco) | omitido, como o trecho riscado |
 
 `[ilegível]` e `[figura]` vão **dentro de `\text{}`**: fora dele, compilam mas viram letras de variável em itálico, e o mesmo marcador apareceria de dois jeitos nos rótulos e nas saídas (o `validador.py` avisa).
 
@@ -105,5 +108,5 @@ O `avaliar.py` olha a linha emparelhada na saída do modelo: contém o `escrito`
 
 ## Histórico
 
-- **v2 (03/12/2026)**: questões objetivas com cálculo entram no dataset (`questao_objetiva`, relatadas como subgrupo); alternativas são contexto. Não muda a transcrição: amostras da v1 não precisam ser refeitas.
+- **v2 (03/12/2026)**: convenções de conta armada, fatoração, divisão, cancelamento e lápis apagado (P04); questões objetivas com cálculo entram no dataset (`questao_objetiva`, relatadas como subgrupo); alternativas são contexto. Não muda a transcrição: amostras da v1 não precisam ser refeitas.
 - **v1 (01/12/2026)**: convenções do piloto (P04_Q5a); `[ilegível]`/`[figura]` dentro de `\text{}` (padronização); campo `erros_aluno` com trechos escrito/correto.
