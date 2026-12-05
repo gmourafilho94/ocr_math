@@ -192,8 +192,15 @@ def main():
         # enunciado: o compartilhado (Q5) para itens; o próprio, para questão sem itens (Q3)
         compartilhado = grupos.get((prova, f"Q{q.group('num')}"), []) if item else []
         enun = compartilhado if item else regs
-        # objetiva: marcada em qualquer caixa da questão (pergunta, resposta ou enunciado compartilhado)
-        objetiva = any(r.get("objetiva") for r in regs + compartilhado)
+        # objetiva: marcada na pergunta ou num enunciado (o próprio ou o compartilhado). Ser objetiva é
+        # da questão, não da resposta: a marca numa resposta/complementar é a escolha que o Label
+        # Studio repete na caixa nova (P18) e é ignorada, com aviso.
+        DA_QUESTAO = ("pergunta", "enunciado")
+        objetiva = any(r.get("objetiva") for r in regs + compartilhado if r["rotulo"] in DA_QUESTAO)
+        for r in regs:
+            if r.get("objetiva") and r["rotulo"] not in DA_QUESTAO:
+                avisos.append(f"{amostra_id}: questao_objetiva na caixa '{r['rotulo']}' {r['id']} "
+                              "ignorada (vale só em pergunta ou enunciado)")
         enun = sorted([r for r in enun if r["rotulo"] == "enunciado"], key=ordem)
         if len(perg) > 1:
             avisos.append(f"{amostra_id}: {len(perg)} caixas de pergunta (o guia pede uma por item)")

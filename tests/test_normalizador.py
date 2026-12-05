@@ -40,3 +40,11 @@ def test_texto_intocado():
 
 def test_alinhamento_e_ambiente_externo():
     assert normalizar_linhas(r"\begin{align*} x &= 1 \\ &= 2 \end{align*}") == [["x", "=", "1"], ["=", "2"]]
+
+
+def test_v2_vazio_e_virgula_decimal():
+    from normalizador import normalizar
+    assert normalizar(r"R: \varnothing") == normalizar(r"R: \emptyset")
+    assert normalizar(r"3{,}875") == normalizar(r"3,875")
+    assert normalizar(r"\frac{1{,}5}{2}") == normalizar(r"\frac{1,5}{2}")
+    assert normalizar(r"\boxed{x = \frac{31}{8}}") == normalizar(r"x = \frac{31}{8}")

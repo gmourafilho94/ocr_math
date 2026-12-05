@@ -78,6 +78,11 @@ def criar(a):
 
 
 def registro_resposta(r, motor) -> dict:
+    if r.extra.get("raciocinio_incompleto"):  # sem resposta: não compila e não tem o que extrair
+        return {"saida_bruta": r.texto, "raciocinio": r.raciocinio, "latex": "", "extracao": "sem_resposta",
+                "compila": False, "erro": "raciocínio sem fim (limite de tokens): sem resposta",
+                "avisos_formato": [], "tokens_entrada": r.tokens_entrada, "tokens_saida": r.tokens_saida,
+                "segundos": round(r.segundos, 3), **r.extra}
     latex, extracao = extrair_latex(r.texto)
     c = compilar(latex, motor)
     return {"saida_bruta": r.texto, "raciocinio": r.raciocinio, "latex": latex, "extracao": extracao,
@@ -93,7 +98,7 @@ def main():
     ap.add_argument("--com-enunciado", action="store_true",
                     help="inclui o enunciado no prompt (experimento: pode aumentar a sobrecorreção)")
     a = ap.parse_args()
-    a.prompt = a.prompt.resolve()  # caminho relativo (ex.: do sbatch) -> absoluto, para o meta
+    a.prompt = a.prompt.resolve()  # caminho relativo -> absoluto, para o meta
     checar_congelado(a.prompt, a.split)
 
     amostras = amostras_do_manifesto(a.manifesto, a.split, a.amostras)[:a.limite]

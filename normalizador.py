@@ -14,7 +14,7 @@ avaliação final (versão em VERSAO_NORMALIZADOR, gravada nos relatórios).
 
 import re
 
-VERSAO_NORMALIZADOR = "1"
+VERSAO_NORMALIZADOR = "2"
 
 # \begin{nome} e \end{nome} viram um token só; depois comandos (\frac, \alpha*), símbolos
 # escapados (\\, \{, \,) e qualquer caractere que não seja espaço.
@@ -43,6 +43,7 @@ SINONIMOS = {
     r"\Vert": r"\|",
     r"\textrm": r"\text",
     r"\mbox": r"\text",
+    r"\varnothing": r"\emptyset",   # v2: o mesmo ∅ em duas grafias
 }
 
 # espaçamento: não é conteúdo
@@ -85,11 +86,14 @@ def _remover_externo(toks: list[str]) -> list[str]:
     return out
 
 
-def linhas(latex: str) -> list[list[str]]:
+def linhas(latex: str, manter_alinhamento: bool = False) -> list[list[str]]:
     """Divide o bloco em linhas lógicas nos '\\\\' de nível zero.
 
     '\\\\' dentro de um ambiente interno (array, matrix, cases) ou entre chaves não divide:
     o determinante de Sarrus fica inteiro numa linha só.
+
+    manter_alinhamento=True deixa o '&' de nível zero no lugar (as linhas continuam as mesmas,
+    na mesma ordem): a régua de sobrecorreção usa isso para saber onde uma coluna termina.
     """
     toks = _remover_externo(tokenizar(latex))
     res, atual, prof_env, prof_chave = [], [], 0, 0
@@ -109,8 +113,7 @@ def linhas(latex: str) -> list[list[str]]:
         atual.append(t)
     res.append(atual)
     # '&' de alinhamento no nível zero não é conteúdo (dentro de array é separador de coluna)
-    res = [_tirar_alinhamento(l) for l in res]
-    return [l for l in res if l]
+    return [l if manter_alinhamento else _tirar_alinhamento(l) for l in res if _tirar_alinhamento(l)]
 
 
 def _tirar_alinhamento(toks: list[str]) -> list[str]:
@@ -178,6 +181,14 @@ def normalizar_tokens(toks: list[str]) -> list[str]:
             arg, i = _argumento(toks, i + 1)
             out += [r"\text", "{", *arg, "}"]
             continue
+        if t == "{" and toks[i + 1:i + 3] == [",", "}"]:  # v2: {,} é a vírgula decimal sem espaço
+            out.append(",")
+            i += 3
+            continue
+        if t in (r"\boxed", r"\fbox"):  # v2: moldura de destaque não é conteúdo
+            arg, i = _argumento(toks, i + 1)
+            out += normalizar_tokens(arg)
+            continue
         if t in ESPACOS:
             i += 1
             continue
@@ -211,8 +222,12 @@ def normalizar_tokens(toks: list[str]) -> list[str]:
     return out
 
 
-def normalizar_linhas(latex: str) -> list[list[str]]:
-    return [n for n in (normalizar_tokens(l) for l in linhas(latex)) if n]
+def normalizar_linhas(latex: str, manter_alinhamento: bool = False) -> list[list[str]]:
+    """Linhas normalizadas. Com manter_alinhamento=True, a linha k é a mesma linha k da chamada
+    sem ele, só que com os '&' de nível zero no lugar."""
+    pares = [(normalizar_tokens(l), normalizar_tokens(a))
+             for l, a in zip(linhas(latex), linhas(latex, manter_alinhamento=True))]
+    return [a if manter_alinhamento else n for n, a in pares if n]
 
 
 def normalizar(latex: str) -> list[str]:

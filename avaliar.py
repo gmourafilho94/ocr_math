@@ -5,6 +5,9 @@
 
 Métricas (rótulo e saída passam pelo MESMO normalizador):
     compila        taxa de compilação (registrada pelo pipeline)
+    sem_resposta   raciocínio ligado que não terminou (sem `</think>`): conta como saída vazia que não
+                   compila. Predições antigas (antes do campo `raciocinio_incompleto`) são reconhecidas
+                   pelo meta da pasta (leitor com raciocínio) e pelo raciocínio vazio
     exato          bloco inteiro idêntico após normalizar (ExpRate)
     cer            distância de edição por tokens LaTeX / tokens da referência (bloco inteiro;
                    "micro" = soma das distâncias / soma dos tokens; "macro" = média por amostra)
@@ -14,11 +17,14 @@ Métricas (rótulo e saída passam pelo MESMO normalizador):
     ordem          entre os pares bons (distância normalizada <= --limiar-par), fração que segue a
                    sequência da referência (maior subsequência crescente / nº de pares). Amostras
                    com ordem_ambigua ficam de fora
-    sobrecorrecao  para cada erro do aluno (manifesto: erros_aluno), olha a linha emparelhada:
-                       preservado      contém o trecho `escrito`
-                       sobrecorrigido  contém o `correto` e não o `escrito` (o modelo "consertou")
-                       outro           nem um nem outro (erro de leitura)
-                       linha_ausente   a linha do erro ficou sem par
+    sobrecorrecao  para cada erro do aluno (manifesto: erros_aluno), olha a linha emparelhada e,
+                   se ela não decidir, a saída inteira (linhas fundidas ou partidas pelo modelo):
+                       preservado[_fora_do_par]      contém o `escrito` fora de um `correto`
+                       sobrecorrigido[_fora_do_par]  contém o `correto` e não o `escrito`
+                       outro           a linha tem par, mas nenhum dos trechos (erro de leitura)
+                       linha_ausente   sem par e sem nenhum dos trechos na saída
+                   Os trechos comparam só conteúdo (sem &, \\\\, \\hline, \\underline) e respeitam a
+                   fronteira dos números ('16' não casa dentro de '166').
                    Se só houver linhas_com_erro (sem trechos), conta linha idêntica como preservada.
     custo          tentativas, tempo e tokens por amostra; horas de GPU (× --preco-gpu-hora)
 
@@ -74,9 +80,91 @@ def maior_subseq_crescente(xs: list[int]) -> int:
     return len(caudas)
 
 
-def contem(seq: list[str], trecho: list[str]) -> bool:
+SEPARADORES = {"&", "\\\\", r"\hline", r"\underline"}  # forma de armar a conta, não conteúdo
+
+
+def _so_conteudo(toks: list[str]) -> tuple[list[str], set[int]]:
+    r"""Tira a estrutura que não é conteúdo do aluno, para comparar trechos de erro: '&', '\\',
+    \hline, \underline, \cline{…}, \begin/\end e a especificação de colunas do array.
+    Assim '582 & 16' dentro de um array casa com '582 16' numa linha solta, e '\hline 1290' com
+    '\underline{1290}'. \overline fica: numa dízima ele é conteúdo (5,43\overline{7} ≠ 5,437).
+
+    Devolve (tokens, quebras): quebras são as posições onde havia um separador antes do token,
+    para que dois números de células vizinhas não pareçam um número só."""
+    out, quebras, i = [], set(), 0
+    while i < len(toks):
+        t = toks[i]
+        pula = 0
+        if t == r"\cline" or t.startswith(r"\begin{array"):
+            j = i + 1
+            if j < len(toks) and toks[j] == "{":
+                while j < len(toks) and toks[j] != "}":
+                    j += 1
+                j += 1
+            pula = j - i
+        elif t in SEPARADORES or t.startswith((r"\begin{", r"\end{")):
+            pula = 1
+        if pula:
+            quebras.add(len(out))
+            i += pula
+            continue
+        out.append(t)
+        i += 1
+    return out, quebras
+
+
+def _digito(t: str | None) -> bool:
+    return t is not None and t.isdigit()
+
+
+def ocorrencias(seq: list[str], trecho: list[str], quebras: set[int] = frozenset()) -> list[int]:
+    """Posições onde `trecho` aparece em `seq`, respeitando a fronteira dos números: '16' não casa
+    dentro de '166' nem de '216' (os dígitos são tokens separados), salvo se houver uma quebra
+    (separador de célula ou de linha) entre eles."""
     n = len(trecho)
-    return n > 0 and any(seq[k:k + n] == trecho for k in range(len(seq) - n + 1))
+    if n == 0:
+        return []
+    res = []
+    for k in range(len(seq) - n + 1):
+        if seq[k:k + n] != trecho:
+            continue
+        colado_antes = k > 0 and k not in quebras and _digito(seq[k - 1]) and _digito(trecho[0])
+        colado_depois = (k + n < len(seq) and k + n not in quebras
+                         and _digito(seq[k + n]) and _digito(trecho[-1]))
+        if not (colado_antes or colado_depois):
+            res.append(k)
+    return res
+
+
+def contem(seq: list[str], trecho: list[str], quebras: set[int] = frozenset()) -> bool:
+    return bool(ocorrencias(seq, trecho, quebras))
+
+
+def contem_escrito(seq: list[str], esc: list[str], cor: list[str], quebras: set[int] = frozenset()) -> bool:
+    """`esc` aparece fora de qualquer ocorrência de `cor`. Necessário quando o trecho errado está
+    contido no certo: '3a + b' dentro de '-3a + b' é a versão CORRIGIDA, não a do aluno."""
+    cobertos = set()
+    for k in (ocorrencias(seq, cor, quebras) if cor else []):
+        cobertos.update(range(k, k + len(cor)))
+    return any(not set(range(k, k + len(esc))) <= cobertos for k in ocorrencias(seq, esc, quebras))
+
+
+def classificar_erro(esc: list[str], cor: list[str], linha_par: list[str] | None,
+                     saida: list[list[str]]) -> str:
+    """Primeiro na linha emparelhada; se ela não decidir, na saída inteira (o modelo pode fundir ou
+    partir linhas, e o emparelhamento ligar a linha do erro a outra coisa)."""
+    if linha_par is not None:
+        lp, q = _so_conteudo(linha_par)
+        if contem_escrito(lp, esc, cor, q):
+            return "preservado"
+        if cor and contem(lp, cor, q):
+            return "sobrecorrigido"
+    tudo, q = _so_conteudo([t for l in saida for t in l + ["\\\\"]])
+    if contem_escrito(tudo, esc, cor, q):
+        return "preservado_fora_do_par"
+    if cor and contem(tudo, cor, q):
+        return "sobrecorrigido_fora_do_par"
+    return "linha_ausente" if linha_par is None else "outro"
 
 
 def norm_trecho(latex: str) -> list[str]:
@@ -85,6 +173,7 @@ def norm_trecho(latex: str) -> list[str]:
 
 def avaliar_amostra(s: dict, pred: dict, rotulo: str, limiar: float) -> tuple[dict, list, list]:
     ref, out = normalizar_linhas(rotulo), normalizar_linhas(pred.get("latex", ""))
+    out_alinhada = normalizar_linhas(pred.get("latex", ""), manter_alinhamento=True)  # para os trechos
     ref_bloco = [t for l in ref for t in l]
     out_bloco = [t for l in out for t in l]
     d_bloco = distancia_edicao(out_bloco, ref_bloco)
@@ -113,16 +202,15 @@ def avaliar_amostra(s: dict, pred: dict, rotulo: str, limiar: float) -> tuple[di
     for k, n in enumerate(linhas_erro):
         e = detalhados[k] if detalhados else {}
         i = n - 1
-        if i not in par_de:
+        linha_out = out_alinhada[par_de[i][0]] if i in par_de else None
+        if e.get("escrito"):
+            esc = _so_conteudo(norm_trecho(e["escrito"]))[0]
+            cor = _so_conteudo(norm_trecho(e.get("correto", "")))[0]
+            cls = classificar_erro(esc, cor, linha_out, out_alinhada)
+        elif linha_out is None:
             cls = "linha_ausente"
         else:
-            linha_out = out[par_de[i][0]]
-            if e.get("escrito"):
-                esc, cor = norm_trecho(e["escrito"]), norm_trecho(e.get("correto", ""))
-                cls = ("preservado" if contem(linha_out, esc) else
-                       "sobrecorrigido" if cor and contem(linha_out, cor) else "outro")
-            else:
-                cls = "preservado" if linha_out == ref[i] else "indeterminado"
+            cls = "preservado" if out[par_de[i][0]] == ref[i] else "indeterminado"
         erros.append({"linha": n, "escrito": e.get("escrito", ""), "correto": e.get("correto", ""),
                       "classe": cls})
 
@@ -132,11 +220,26 @@ def avaliar_amostra(s: dict, pred: dict, rotulo: str, limiar: float) -> tuple[di
          "n_linhas_ref": len(ref), "n_linhas_saida": len(out), "ordem": ordem,
          "tentativas": pred.get("tentativas", 1), "segundos": pred.get("segundos_total", pred.get("segundos", 0)),
          "tokens_saida": pred.get("tokens_saida_total", pred.get("tokens_saida", 0)),
-         "truncado": bool(pred.get("truncado"))}
+         "truncado": bool(pred.get("truncado")), "sem_resposta": bool(pred.get("raciocinio_incompleto"))}
     return m, linhas_csv, erros
 
 
 # ------------------------------------------------------------------ agregação e testes
+
+def carregar_predicoes(pasta: Path) -> dict[str, dict]:
+    """Predições por amostra; raciocínio sem fim vira 'sem resposta' (também nas gravadas antes da correção)."""
+    com_raciocinio = False
+    for meta in pasta.glob("meta_*.json"):
+        com_raciocinio |= bool((json.loads(meta.read_text(encoding="utf-8")).get("leitor") or {}).get("raciocinio"))
+    preds = {}
+    for p in ler_jsonl(pasta / "predicoes.jsonl"):
+        if "raciocinio_incompleto" not in p:
+            p["raciocinio_incompleto"] = com_raciocinio and not p.get("raciocinio")
+        if p["raciocinio_incompleto"]:
+            p.update(latex="", compila=False, extracao="sem_resposta")
+        preds[p["amostra_id"]] = p
+    return preds
+
 
 def mcnemar_exato(a: list[bool], b: list[bool]) -> dict:
     """Teste de McNemar exato (binomial) para resultados pareados."""
@@ -163,12 +266,12 @@ def agregar(ms: list[dict], erros: list[dict], preco: float | None) -> dict:
          "ordem": float(np.mean(ordens)) if ordens else None, "n_ordem": len(ordens),
          "tentativas_media": soma("tentativas") / len(ms),
          "com_nova_tentativa": sum(m["tentativas"] > 1 for m in ms),
-         "truncados": soma("truncado"),
+         "truncados": soma("truncado"), "sem_resposta": soma("sem_resposta") / len(ms),
          "segundos_media": soma("segundos") / len(ms), "tokens_saida_media": soma("tokens_saida") / len(ms),
          "gpu_horas": gpu_h, "custo": gpu_h * preco if preco else None,
          "erros_aluno": n_err, **{f"erros_{k}": v for k, v in cls.items()},
-         "sobrecorrecao": cls["sobrecorrigido"] / n_err if n_err else None,
-         "preservacao": cls["preservado"] / n_err if n_err else None}
+         "sobrecorrecao": (cls["sobrecorrigido"] + cls["sobrecorrigido_fora_do_par"]) / n_err if n_err else None,
+         "preservacao": (cls["preservado"] + cls["preservado_fora_do_par"]) / n_err if n_err else None}
     return r
 
 
@@ -200,7 +303,7 @@ def main():
     preds = {}
     for item in a.pred:
         nome, pasta = item.split("=", 1)
-        preds[nome] = {p["amostra_id"]: p for p in ler_jsonl(Path(pasta) / "predicoes.jsonl")}
+        preds[nome] = carregar_predicoes(Path(pasta))
 
     amostras = [s for s in amostras_do_manifesto(a.manifesto, a.split) if s.get("rotulo")]
     comuns = [s for s in amostras if all(s["amostra_id"] in p for p in preds.values())]
@@ -268,7 +371,8 @@ def main():
     L = [f"# Avaliação — split `{a.split}`", "",
          f"{len(comuns)} amostras com rótulo e predição em todos os pipelines. "
          f"Normalizador v{VERSAO_NORMALIZADOR}; limiar de par {a.limiar_par}.", ""]
-    colunas = [("n", "n", False), ("compila", "compila", True), ("exato", "exato (ExpRate)", True),
+    colunas = [("n", "n", False), ("sem_resposta", "sem resposta", True), ("compila", "compila", True),
+               ("exato", "exato (ExpRate)", True),
                ("cer_micro", "CER bloco", True), ("cer_linhas_micro", "CER linhas (sem ordem)", True),
                ("ordem", "ordem", True), ("sobrecorrecao", "sobrecorreção", True),
                ("preservacao", "erros preservados", True), ("tentativas_media", "tentativas", False),

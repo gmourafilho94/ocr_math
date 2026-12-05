@@ -48,11 +48,20 @@ def extrair_latex(texto: str) -> tuple[str, str]:
     return texto.strip(), "texto_inteiro"
 
 
-def separar_raciocinio(texto: str) -> tuple[str, str]:
+def separar_raciocinio(texto: str, raciocinio: bool = False) -> tuple[str, str, bool]:
+    """(resposta, raciocínio, raciocínio_incompleto).
+
+    Com o raciocínio ligado, o template já abre o `<think>` no prompt: a saída começa dentro do
+    raciocínio e só tem resposta depois do `</think>`. Sem ele (limite de tokens no meio do
+    raciocínio), NÃO há resposta: o texto inteiro é raciocínio, e avaliá-lo como transcrição mede
+    outra coisa (dev de 04/12: CER de 3000% e `align*` de rascunho pescados de dentro do raciocínio).
+    """
     if "</think>" in texto:
         r, t = texto.split("</think>", 1)
-        return t.strip(), r.replace("<think>", "").strip()
-    return texto.strip(), ""
+        return t.strip(), r.replace("<think>", "").strip(), False
+    if raciocinio:
+        return "", texto.replace("<think>", "").strip(), True
+    return texto.strip(), "", False
 
 
 class Leitor:
@@ -184,12 +193,12 @@ class LeitorTransformers(Leitor):
         novos = saida[0, n_in:]
         bruto = self.processor.decode(novos, skip_special_tokens=False)
         bruto = re.sub(r"<\|im_end\|>|<\|endoftext\|>", "", bruto)
-        texto, rac = separar_raciocinio(bruto)
+        texto, rac, incompleto = separar_raciocinio(bruto, self.raciocinio)
         n_out = int(novos.shape[0])
         extra = {"tokens_imagem": n_img, "segundos_preprocessamento": round(seg_preproc, 3),
                  "tokens_por_s": round(n_out / max(seg, 1e-9), 2),
                  "memoria_max_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
-                 "truncado": n_out >= self.max_tokens}
+                 "truncado": n_out >= self.max_tokens, "raciocinio_incompleto": incompleto}
         if not self.amostrar and registro.top1:
             import math
             p1 = [math.exp(x) for x in registro.top1]
@@ -253,9 +262,11 @@ class LeitorOllama(Leitor):
                                            "think": self.raciocinio, "options": opcoes})
         seg = time.perf_counter() - t0
         msg = d.get("message", {})
-        texto, rac = separar_raciocinio(msg.get("content") or "")
+        texto, rac, _ = separar_raciocinio(msg.get("content") or "")
+        truncado = d.get("done_reason") == "length"
         return Resposta(texto, msg.get("thinking") or rac, d.get("prompt_eval_count", 0), d.get("eval_count", 0),
-                        seg, {"truncado": d.get("done_reason") == "length",
+                        seg, {"truncado": truncado,
+                              "raciocinio_incompleto": bool(self.raciocinio and truncado and not texto.strip()),
                               "segundos_servidor": round(d.get("total_duration", 0) / 1e9, 3),
                               "segundos_carga": round(d.get("load_duration", 0) / 1e9, 3)})
 

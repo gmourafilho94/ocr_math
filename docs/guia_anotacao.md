@@ -1,4 +1,4 @@
-# Guia de anotação — versão 2
+# Guia de anotação — versão 3 (proposta de 04/12/2026, aguardando aprovação)
 
 > Versionado. Quando uma regra mudar: suba a versão, registre a mudança no fim deste arquivo e
 > **reanote as amostras anteriores** (campo `versao_guia` do manifesto).
@@ -21,7 +21,8 @@ Interface em `ferramentas/label_studio.xml`.
 
 - Campo `questao` em **toda** caixa: `Q5` para o enunciado compartilhado; `Q5a`, `Q5b`… para pergunta e resposta; `Q3` para questão sem itens. Subitens numerados como na prova (`Q1.1`, `Q1.2`) também valem. Confirmar com **Enter** (os campos por região ficam abaixo da imagem).
 - Marcas do professor dentro da caixa: deixar e marcar `tem_marca_professor`. Não pintar de branco.
-- **Questão objetiva (múltipla escolha) com cálculo**: enunciado + alternativas numa caixa `pergunta` (ou `enunciado`, se compartilhado por itens), com a opção `questao_objetiva` marcada em qualquer caixa da questão (basta uma). As contas do aluno, inclusive no verso, são caixas `resposta` com o `questao` da questão (não `conta_complementar`: são a própria resposta). O X na alternativa não é transcrito.
+- **Questão objetiva (múltipla escolha) com cálculo**: enunciado + alternativas numa caixa `pergunta` (ou `enunciado`, se compartilhado por itens), com a opção `questao_objetiva` marcada na `pergunta` ou no `enunciado` (basta uma; numa `resposta` ou `conta_complementar` a marca é ignorada, com aviso: o Label Studio repete a última escolha na caixa nova). As contas do aluno, inclusive no verso, são caixas `resposta` com o `questao` da questão (não `conta_complementar`: são a própria resposta). O X na alternativa não é transcrito.
+- Conta de questão objetiva fora da área de resposta (na folha de questões) **sem direcionamento para a resposta**: `conta_complementar` (decisão de 04/12, P10_Q6).
 - Objetiva **só com o X**, sem conta: não anotar nada. Contas soltas sem como saber a que questão pertencem: não anotar.
 - Item com `pergunta` e sem `resposta` = **em branco** (registrado no manifesto, não vira amostra).
 - Clicar em Submit/Update antes de exportar; apagar anotações antigas (senão o export traz duplicadas).
@@ -50,6 +51,12 @@ Interface em `ferramentas/label_studio.xml`.
 | Fatoração / divisão em chave | `\begin{array}{r\|l} 1200 & 2 \\ 600 & 2 \\ … \\ 1 & \end{array}`; divisão: `\begin{array}{r\|l} 1568 & 98 \\ \cline{2-2} 582 & 16 \end{array}` |
 | Cancelamento (traço sobre números que se simplificam) | números transcritos normalmente; `tem_anotacao_grafica` (não é rasura) |
 | Lápis apagado (vestígio fraco) | omitido, como o trecho riscado |
+| Anotações auxiliares pequenas: "vai um", algarismo de substituição no cancelamento (o 3 escrito ao lado do 9 cortado), "÷3" ao lado de uma fração | omitidas; `tem_anotacao_grafica` (v3) |
+| Moldura, círculo ou sublinhado de destaque da resposta | omitidos (v3; o normalizador também tira `\boxed`/`\fbox` da saída do modelo) |
+| Seta que liga um passo ao seguinte | `\rightarrow` (v3) |
+| Vírgula decimal | `,` simples (`3,875`); `{,}` é equivalente para o normalizador (v3) |
+| Conjunto vazio | `\emptyset` (`\varnothing` é equivalente para o normalizador, v3) |
+| Notação errada do aluno (`\langle -4, -8y, 10z \rangle`, `\| AB \| = \langle … \rangle`, `\langle 2, 1, -1 )`) | como escrita: é conteúdo |
 
 `[ilegível]` e `[figura]` vão **dentro de `\text{}`**: fora dele, compilam mas viram letras de variável em itálico, e o mesmo marcador apareceria de dois jeitos nos rótulos e nas saídas (o `validador.py` avisa).
 
@@ -93,7 +100,17 @@ Para cada erro do aluno, anote o trecho **como escrito** e, se der, o trecho **c
 {"linha": 7, "escrito": "\\langle -2, 4", "correto": "\\langle 2, 4"}
 ```
 
-O `avaliar.py` olha a linha emparelhada na saída do modelo: contém o `escrito` → **preservado**; contém o `correto` e não o `escrito` → **sobrecorrigido**; nenhum dos dois → **outro** (erro de leitura). Um trecho curto demais (`"2"`) aparece por acaso e mascara a sobrecorreção.
+O `avaliar.py` olha a linha emparelhada na saída do modelo e, se ela não decidir, a saída inteira (o modelo funde ou parte linhas): contém o `escrito` → **preservado** (`_fora_do_par` se em outra linha); contém o `correto` e não o `escrito` → **sobrecorrigido**; nenhum dos dois → **outro** (erro de leitura). A comparação ignora a forma de armar a conta (`&`, `\\`, `\hline`, `\underline`) e respeita a fronteira dos números (`16` não casa dentro de `166`). Um trecho curto demais (`"2"`) aparece por acaso e mascara a sobrecorreção; um número repetido na resposta (o mesmo 1290 na soma e no radicando) casa em qualquer um dos lugares.
+
+**Erros propagados** são registrados, um por linha: cada um é uma chance de o modelo "consertar" a conta.
+
+**Erro conceitual** (v3): o passo inteiro está errado e não existe um "certo" pontual (a norma do ponto H no lugar da altura; `|2x + x| = |-8 + 10|` tirado de `|-10 + 2x| = |-8| + |-x|`). Registrar com o passo errado como `escrito`, `correto` vazio e `"tipo": "conceitual"`:
+
+```json
+{"linha": 2, "escrito": "|2x + x| = |-8 + 10|", "correto": "", "tipo": "conceitual"}
+```
+
+A régua mede só a preservação (sem `correto` não há como detectar a sobrecorreção pelo trecho); a sobrecorreção desses casos é lida à mão no `pares_linhas.csv` e relatada à parte.
 
 ## 4. Fluxo e controles de qualidade
 
@@ -107,6 +124,8 @@ O `avaliar.py` olha a linha emparelhada na saída do modelo: contém o `escrito`
 - **Consistência**: reanotar 10–15% alguns dias depois.
 
 ## Histórico
+
+- **v3 (proposta, 04/12/2026)**: anotações auxiliares pequenas (vai-um, algarismo de substituição, ÷n) omitidas; molduras omitidas (o normalizador tira `\boxed`); setas como `\rightarrow`; vírgula decimal simples; `\emptyset`; notação errada do aluno é conteúdo; `questao_objetiva` só em pergunta/enunciado; erro conceitual em `erros_aluno` com `tipo`. Muda a transcrição só onde a P10/P15/P18 usaram `\boxed` ou `\overset{\div n}` (pré-anotações ainda não validadas).
 
 - **v2 (03/12/2026)**: convenções de conta armada, fatoração, divisão, cancelamento e lápis apagado (P04); questões objetivas com cálculo entram no dataset (`questao_objetiva`, relatadas como subgrupo); alternativas são contexto. Não muda a transcrição: amostras da v1 não precisam ser refeitas.
 - **v1 (01/12/2026)**: convenções do piloto (P04_Q5a); `[ilegível]`/`[figura]` dentro de `\text{}` (padronização); campo `erros_aluno` com trechos escrito/correto.

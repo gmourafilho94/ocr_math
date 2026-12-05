@@ -29,7 +29,9 @@ from validador import VERSAO_NORMALIZADOR
 
 
 def disparou(reg: dict, gatilhos: list[str]) -> str | None:
-    """Mensagem para o leitor, ou None se a saída for aceita."""
+    """Mensagem para o leitor, ou None se a saída for aceita (ou se não houver o que corrigir)."""
+    if reg.get("raciocinio_incompleto"):  # não há LaTeX: pedir "corrija a sintaxe" não faz sentido
+        return None
     if "compilacao" in gatilhos and not reg["compila"]:
         return reg["erro"]
     if "formato" in gatilhos and reg["avisos_formato"]:
