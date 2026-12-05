@@ -125,10 +125,18 @@ def _identidade_pesos(modelo: str) -> dict:
     return {"pesos_sha256": None, "pesos_ref": "id do HF (use um caminho local para fixar a revisão)"}
 
 
+def _identidade_codigo_remoto(modelo: str) -> dict:
+    """sha256 de cada .py da pasta do modelo: o código que o trust_remote_code executa (Qwen4: tokenizer
+    e processador). Fica no meta para a execução ser reproduzível com o MESMO código."""
+    import hashlib as h
+    p = Path(modelo).expanduser()
+    return {f.name: h.sha256(f.read_bytes()).hexdigest() for f in sorted(p.glob("*.py"))} if p.is_dir() else {}
+
+
 class LeitorTransformers(Leitor):
     def __init__(self, modelo: str, raciocinio: bool = False, max_tokens: int = 4096,
                  max_pixels: int | None = None, amostrar: bool = False, seed: int = 0,
-                 salvar_confianca: bool = False):
+                 salvar_confianca: bool = False, codigo_remoto: bool = False):
         import torch
         import transformers
         from transformers import AutoModelForImageTextToText, AutoProcessor
@@ -136,6 +144,8 @@ class LeitorTransformers(Leitor):
         self.raciocinio, self.max_tokens, self.amostrar, self.seed = raciocinio, max_tokens, amostrar, seed
         self.salvar_confianca = salvar_confianca
         kw = {"max_pixels": max_pixels} if max_pixels else {}
+        if codigo_remoto:  # Qwen4: tokenizer/processador vêm como código na pasta do modelo (ver _identidade_codigo_remoto)
+            kw["trust_remote_code"] = True
         torch.cuda.synchronize()
         t0 = time.perf_counter()
         self.processor = AutoProcessor.from_pretrained(modelo, **kw)
@@ -154,7 +164,8 @@ class LeitorTransformers(Leitor):
                           "amostrar": amostrar, "seed": seed, "kernels_hub": False, "segundos_carga": round(self.segundos_carga, 1),
                           "memoria_pesos_gb": round(torch.cuda.memory_allocated() / 2**30, 2),
                           "gpu": torch.cuda.get_device_name(0), "transformers": transformers.__version__,
-                          "torch": torch.__version__, "cuda": torch.version.cuda, **_identidade_pesos(modelo)}
+                          "torch": torch.__version__, "cuda": torch.version.cuda, **_identidade_pesos(modelo),
+                          "codigo_remoto": _identidade_codigo_remoto(modelo) if codigo_remoto else None}
 
     def _mensagens(self, conversa):
         from PIL import Image
@@ -295,7 +306,8 @@ class LeitorSimulado(Leitor):
 def criar_leitor(backend: str, **kw):
     if backend == "transformers":
         return LeitorTransformers(**{k: v for k, v in kw.items() if k in (
-            "modelo", "raciocinio", "max_tokens", "max_pixels", "amostrar", "seed", "salvar_confianca")})
+            "modelo", "raciocinio", "max_tokens", "max_pixels", "amostrar", "seed", "salvar_confianca",
+            "codigo_remoto")})
     if backend == "ollama":
         return LeitorOllama(**{k: v for k, v in kw.items() if k in (
             "modelo", "url", "raciocinio", "max_tokens", "num_ctx", "amostrar", "seed")})

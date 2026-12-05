@@ -69,7 +69,7 @@ def main():
         dataset, leitor = criar(a)
         l1 = meta1.get("leitor", {})
         for chave in ("backend", "modelo", "pesos_sha256", "digest", "raciocinio", "max_tokens", "max_pixels",
-                      "num_ctx", "amostrar"):
+                      "num_ctx", "amostrar", "codigo_remoto"):
             if chave in l1 and l1[chave] != leitor.descricao.get(chave):
                 print(f"AVISO: {chave} = {leitor.descricao.get(chave)} aqui e {l1[chave]} no rascunho")
     prompt1_txt = prompt1.read_text(encoding="utf-8")

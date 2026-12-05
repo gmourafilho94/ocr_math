@@ -56,6 +56,9 @@ def args_comuns(ap):
     ap.add_argument("--salvar-confianca", action="store_true",
                     help="transformers: grava a probabilidade de cada token gerado (e da 2ª opção)")
     ap.add_argument("--raciocinio", action="store_true", help="modo de raciocínio (think) ligado")
+    ap.add_argument("--codigo-remoto", action="store_true",
+                    help="transformers: executa o código do tokenizer/processador que vem na pasta do modelo "
+                         "(trust_remote_code; necessário no Qwen4). O sha256 de cada .py vai para o meta")
     ap.add_argument("--max-tokens", type=int, default=None,
                     help="padrão: 4096 sem raciocínio, 16384 com")
     ap.add_argument("--num-ctx", type=int, default=32768, help="só no backend ollama")
@@ -73,7 +76,7 @@ def criar(a):
                     else os.environ.get("MODELO", "Qwen/Qwen3.5-35B-A3B"))
     return dataset, criar_leitor(a.backend, modelo=a.modelo, url=a.url, raciocinio=a.raciocinio,
                                  max_tokens=a.max_tokens, num_ctx=a.num_ctx, max_pixels=a.max_pixels,
-                                 salvar_confianca=a.salvar_confianca,
+                                 salvar_confianca=a.salvar_confianca, codigo_remoto=a.codigo_remoto,
                                  amostrar=a.amostrar, seed=a.seed, dataset=dataset)
 
 
