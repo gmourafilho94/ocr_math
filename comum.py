@@ -54,7 +54,25 @@ def commit_git() -> str:
                               capture_output=True, text=True).stdout.strip()
         return c + ("-sujo" if sujo else "")
     except Exception:
-        return "desconhecido"
+        return commit_do_disco(RAIZ / ".git") or "desconhecido"
+
+
+def commit_do_disco(git: Path) -> str | None:
+    """HEAD lido direto do .git, para máquinas sem o binário do git (nós de computação de cluster).
+    Sem o git não dá para saber se a árvore está suja: o sufixo `-sem-status` registra isso."""
+    try:
+        head = (git / "HEAD").read_text().strip()
+        if not head.startswith("ref: "):
+            return head + "-sem-status"
+        ref = head[5:]
+        if (git / ref).exists():
+            return (git / ref).read_text().strip() + "-sem-status"
+        for linha in (git / "packed-refs").read_text().splitlines():
+            if linha.endswith(" " + ref):
+                return linha.split()[0] + "-sem-status"
+    except OSError:
+        pass
+    return None
 
 
 def metadados_execucao(**extra) -> dict:
