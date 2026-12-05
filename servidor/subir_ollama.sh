@@ -1,11 +1,11 @@
 #!/bin/bash
 # Sobe o servidor Ollama com a porta aberta (11434). O leitor do projeto é só um cliente HTTP.
 #
-#   bash servidor/subir_ollama.sh            # Docker, se houver; senão Apptainer (NPAD)
+#   bash servidor/subir_ollama.sh            # Docker, se houver; senão Apptainer
 #   MOTOR=apptainer bash servidor/subir_ollama.sh
 #
 # Versão do Ollama FIXADA: o mesmo modelo em outra versão do runtime pode dar outra saída.
-# Ao trocar, registre no CONTEXTO.md (a versão também vai para o meta de cada execução).
+# Ao trocar, registre a mudança (a versão também vai para o meta de cada execução).
 
 VERSAO=${OLLAMA_VERSAO:-0.40.19}
 PORTA=${PORTA:-11434}
@@ -27,8 +27,8 @@ case ${MOTOR} in
       -v "${MODELOS}":/root/.ollama/models ollama/ollama:${VERSAO}
     ;;
   apptainer)
-    # no NPAD não há Docker (sem root); o Apptainer roda a mesma imagem.
-    # Baixar a imagem uma vez, no nó de login:  apptainer pull ${SIF} docker://ollama/ollama:${VERSAO}
+    # sem Docker (cluster sem root): o Apptainer roda a mesma imagem.
+    # Baixar a imagem uma vez, numa máquina com internet:  apptainer pull ${SIF} docker://ollama/ollama:${VERSAO}
     [ -f "${SIF}" ] || { echo "falta ${SIF}: apptainer pull ${SIF} docker://ollama/ollama:${VERSAO}"; exit 1; }
     OLLAMA_MODELS="${MODELOS}" apptainer exec --nv "${SIF}" ollama serve > "${LOG_OLLAMA:-ollama_serve.log}" 2>&1 &
     echo $! > ollama.pid

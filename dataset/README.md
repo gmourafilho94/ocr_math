@@ -17,4 +17,4 @@ dataset/
 - `split` é **por aluno**: ~4 provas `dev` (escolha de prompt e checagens), ~16 `teste` (só na avaliação final).
 - Extração das páginas dos PDFs sem recompressão: `pdfimages -list prova.pdf` e depois `pdfimages -j prova.pdf P04`
   (numera a partir de 000; renomeie para `P04_pag1.jpg`… conferindo visualmente).
-- Para levar ao NPAD: `rsync -a dataset/ USUARIO@HOST:~/ocr_math/dataset/` (o dataset fica só na sua home do NPAD).
+- Para levar à máquina da GPU: `rsync -a dataset/ USUARIO@HOST:~/ocr_math/dataset/` (o dataset nunca vai para o repositório).

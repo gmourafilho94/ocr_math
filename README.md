@@ -4,7 +4,7 @@ Converter fotos de resoluções manuscritas de questões abertas de matemática 
 
 O risco central é a **sobrecorreção**: modelos de visão e linguagem fortes tendem a "consertar" silenciosamente os erros do aluno. Num sistema de apoio à correção, esse é o pior resultado possível, e é o que diferencia este trabalho de um benchmark comum de OCR (ver *When VLMs 'Fix' Students*, arXiv:2604.22774).
 
-Projeto da disciplina de Deep Learning (UFRN). O desenho completo está em [docs/projeto.md](docs/projeto.md); o andamento, em [CONTEXTO.md](CONTEXTO.md).
+Projeto da disciplina de Deep Learning (UFRN). O desenho completo está em [docs/projeto.md](docs/projeto.md).
 
 ## Pergunta de pesquisa
 
@@ -45,7 +45,7 @@ O uso do leitor é encapsulado em `leitor.transcrever(imagens)`: **prompt fixo +
 | `fumaca_pipeline.py` | Teste de fumaça dos pipelines 1 e 2: mini-dataset sintético e rascunhos sabotados para forçar a nova tentativa; mede se a correção preservou o conteúdo |
 | `servidor/subir_ollama.sh` | Opcional: sobe o Ollama (Docker ou Apptainer) para o experimento de quantização |
 | `prompts/` | Prompts versionados; `congelados.txt` lista os sha256 autorizados no teste |
-| `npad/` | Scripts SLURM e ambiente do NPAD ([docs/npad.md](docs/npad.md)) |
+| `executar/` | `pipeline.sh` (pipelines 1 e 2 de uma condição) e `rodada_dev.sh` (as quatro condições do desenvolvimento), para qualquer máquina com GPU; num agendador de jobs, chame-os de dentro do job |
 | `ferramentas/` | Interface do Label Studio, validador KaTeX (node), folha de revisão (recorte + rótulo compilado), renomeação das provas |
 | `docs/guia_anotacao.md` | Guia de anotação versionado (convenções, manifesto, `erros_aluno`) |
 | `tests/` | Testes, inclusive um de ponta a ponta com dataset sintético e leitor simulado |
@@ -64,10 +64,11 @@ python preparar_dataset.py export_label_studio.json     # recortes + dataset/man
 python validador.py dataset/rotulos/*.tex                # todo rótulo compila?
 ```
 
-**NPAD (leitor, GPU):** ver [docs/npad.md](docs/npad.md).
+**Leitor (GPU):** os pesos bf16 do Qwen3.5-35B-A3B ocupam ~72 GB; uma placa de 80 GB fica no limite (ativações e imagens), então use uma de mais memória ou divida o modelo em duas (`device_map="auto"`). A placa precisa fazer bf16 nas unidades de matriz (Ampere ou mais nova): em fp16 seria outro modelo. Ambiente: Python 3.12 e `requirements-gpu.txt`; pdflatex (TeX Live ou TinyTeX) para o validador. Sem internet na máquina da GPU, baixe os pesos antes e exporte `HF_HUB_OFFLINE=1`.
 
 ```bash
-SPLIT=dev NOME=dev_v1 sbatch npad/pipeline.sbatch        # pipelines 1 e 2
+hf download Qwen/Qwen3.5-35B-A3B --local-dir ~/modelos/Qwen3.5-35B-A3B
+MODELO=~/modelos/Qwen3.5-35B-A3B SPLIT=dev NOME=dev_v1 bash executar/pipeline.sh   # pipelines 1 e 2
 python avaliar.py --split dev --pred p1=predicoes/dev_v1_p1 --pred p2=predicoes/dev_v1_p2 --saida relatorios/dev_v1
 ```
 

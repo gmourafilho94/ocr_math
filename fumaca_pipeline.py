@@ -1,6 +1,6 @@
 """Teste de fumaça dos pipelines 1 e 2 (com a nova tentativa) antes de existir o dataset real.
 
-    python fumaca_pipeline.py --modelo ~/modelos/Qwen3.5-35B-A3B          (NPAD: npad/fumaca_pipeline.sbatch)
+    python fumaca_pipeline.py --modelo ~/modelos/Qwen3.5-35B-A3B          (máquina com GPU)
     python fumaca_pipeline.py --backend simulado                          (ensaio local, sem GPU)
 
 Problema: com imagens fáceis o rascunho compila de primeira e o pipeline 2 nunca chama o Qwen de

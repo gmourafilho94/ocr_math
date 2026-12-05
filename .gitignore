@@ -52,3 +52,9 @@ __pycache__/
 ollama.pid
 ollama_serve.log
 fumaca/
+
+# infraestrutura de quem roda e diário de trabalho: ficam só na máquina local
+# (o repositório traz só o que qualquer um reproduz numa máquina com GPU: executar/)
+npad/
+docs/npad.md
+CONTEXTO.md

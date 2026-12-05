@@ -1,6 +1,6 @@
 # Desenho do projeto — OCR de respostas manuscritas de matemática para LaTeX
 
-Tudo o que foi decidido nas sessões de 16/11 a 01/12/2026 (documento de transferência original). As mudanças posteriores ficam em `CONTEXTO.md`. Prazo do Trabalho 1: **08/12/2026**.
+Tudo o que foi decidido nas sessões de 16/11 a 01/12/2026 (documento de transferência original). Prazo do Trabalho 1: **08/12/2026**.
 
 ---
 
@@ -261,7 +261,7 @@ A proporção do tipo 3 mede **quanto espaço existe para o Trabalho 2**.
 
 ## 8. Observabilidade e registros
 
-- **Computação:** horas de GPU por job (`sacct`, se o NPAD usar SLURM), uso e memória da GPU, tempo e tokens por amostra. Nós de computação provavelmente sem internet: usar W&B em **modo offline** ou TensorBoard.
+- **Computação:** horas de GPU por execução (do agendador de jobs, se houver), uso e memória da GPU, tempo e tokens por amostra. Nós de computação provavelmente sem internet: usar W&B em **modo offline** ou TensorBoard.
 - **Predições por amostra** (não só médias): a saída de cada pipeline, número de tentativas, custo, tempo. Assim qualquer métrica pode ser recalculada sem rodar de novo.
 - **Metadados de execução:** configuração, prompt (congelado), versão dos modelos, seed, IDs dos splits, hash do commit.
 - **Trabalho 2 (GRPO), por passo:** recompensa média e desvio; **cada componente da recompensa em separado**; tamanho das saídas (para detectar *reward hacking*); KL em relação ao modelo do SFT; fração de grupos com vantagem zero; **amostras de rollouts** a cada N passos (entrada + todas as tentativas + notas); checkpoints.
@@ -269,18 +269,17 @@ A proporção do tipo 3 mede **quanto espaço existe para o Trabalho 2**.
 
 ---
 
-## 9. NPAD (supercomputador da UFRN)
+## 9. Ambiente de GPU
 
-Testes de fumaça, do menor ao maior. Anotar a **previsão antes** de cada teste:
-1. Ler a documentação em npad.ufrn.br (jobs, partições de GPU, limites, cotas).
-2. `sinfo` (com `man sinfo`): modelo da GPU e **memória por placa**.
-3. Como montar o ambiente: módulos, contêiner (Apptainer) ou ambiente Python próprio. Atenção ao problema das wheels (seção 12): preferir `uv` com uma versão de Python que tenha wheels de PyTorch/TRL.
-4. Disco: onde fica o *scratch* e qual a cota (os pesos do Qwen ocupam dezenas de GB).
-5. Internet nos nós de computação: se não houver, baixar tudo pelo nó de login.
-6. Carregar o Qwen numa sessão interativa e mandar **uma** imagem: medir memória, tempo de carga e tempo por resposta. Confirmar que ele aceita **várias imagens** no mesmo prompt.
-7. Um job em lote mínimo, e consultar o histórico dele (`sacct`).
+Testes de fumaça, do menor ao maior, em qualquer máquina ou cluster com GPU. Anotar a **previsão antes** de cada teste:
+1. Modelo da GPU e **memória por placa** (`nvidia-smi`); bf16 nas unidades de matriz (Ampere ou mais nova).
+2. Ambiente Python próprio com `uv` e uma versão de Python que tenha wheels de PyTorch (seção 12).
+3. Disco: os pesos do Qwen em bf16 ocupam dezenas de GB.
+4. Internet na máquina da GPU: se não houver, baixar pesos e dependências antes.
+5. Carregar o Qwen e mandar **uma** imagem: medir memória, tempo de carga e tempo por resposta. Confirmar que ele aceita **várias imagens** no mesmo prompt (`fumaca_qwen.py`).
+6. Um lote mínimo dos pipelines 1 e 2 (`fumaca_pipeline.py`) e o registro das horas de GPU.
 
-Cuidados: fila de jobs (submeter cedo), limite de tempo por job (checkpoints), anotar as horas de GPU desde o primeiro dia.
+Cuidados, num cluster compartilhado: fila de jobs (submeter cedo), limite de tempo por job (as predições são gravadas uma a uma e a execução retoma), anotar as horas de GPU desde o primeiro dia.
 
 ---
 
@@ -378,7 +377,7 @@ Outro candidato a teste de sobrecorreção na mesma prova: rascunho da Q1.4 (pá
 
 | Data | Atividade |
 |---|---|
-| 01–02/12 | Repositório; `preparar_dataset.py` e `validador.py`; testes de fumaça no NPAD (Qwen carregando, várias imagens) |
+| 01–02/12 | Repositório; `preparar_dataset.py` e `validador.py`; testes de fumaça na GPU (Qwen carregando, várias imagens) |
 | 02–04/12 | Anotação: primeiro a prova piloto inteira, depois as de desenvolvimento, depois o teste, em lotes de 3–4 provas |
 | 03–04/12 | No desenvolvimento: escolher e **congelar** o prompt; medir a taxa de falha de compilação; testar com e sem raciocínio |
 | 05/12 | Rodar os pipelines 1 e 2 no teste, com todos os registros |
