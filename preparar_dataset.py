@@ -189,9 +189,10 @@ def main():
         if not (resp or comp or perg):
             continue  # só enunciado (Q5 compartilhado): entra como contexto dos itens Q5a, Q5b…
         amostra_id = f"{prova}_{questao}"
-        # enunciado: o compartilhado (Q5) para itens; o próprio, para questão sem itens (Q3)
+        # enunciado: o compartilhado (Q5) e, se houver, o do próprio item (a linha "(1.2) … O produto
+        # vetorial" numa caixa enunciado Q1.2, como na P01 e na P18); questão sem itens (Q3): o próprio
         compartilhado = grupos.get((prova, f"Q{q.group('num')}"), []) if item else []
-        enun = compartilhado if item else regs
+        enun = compartilhado + regs
         # objetiva: marcada na pergunta ou num enunciado (o próprio ou o compartilhado). Ser objetiva é
         # da questão, não da resposta: a marca numa resposta/complementar é a escolha que o Label
         # Studio repete na caixa nova (P18) e é ignorada, com aviso.

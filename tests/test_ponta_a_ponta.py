@@ -41,6 +41,7 @@ def test_ponta_a_ponta(tmp_path, motor):
     (ds / "rotulos" / "P90_Q2.tex").write_text(ROTULO)
     res1 = (caixa("e1", "enunciado", 5, 2, 90, 5, "Q1") + caixa("p1", "pergunta", 5, 8, 90, 3, "Q1a")
             + caixa("r1", "resposta", 5, 12, 90, 20, "Q1a", marca=True)
+            + caixa("e1b", "enunciado", 5, 33, 90, 2, "Q1b")   # linha do item (P01, P18): enunciado próprio
             + caixa("p2", "pergunta", 5, 35, 90, 3, "Q1b") + caixa("r2", "resposta", 5, 40, 90, 20, "Q1b")
             + caixa("p3", "pergunta", 5, 62, 90, 3, "Q1c") + caixa("r3", "resposta", 5, 66, 90, 20, "Q1c")
             + caixa("r3", "resposta", 5, 66, 90, 20, "Q1c")[:0]  # (sem duplicata real)
@@ -71,6 +72,9 @@ def test_ponta_a_ponta(tmp_path, motor):
     assert man["P90_Q2"]["regioes"][-1]["tipo"] == "conta_complementar"
     assert man["P90_Q2"]["n_complementares"] == 1 and len(man["P90_Q2"]["regioes_internas"]) == 1
     assert man["P90_Q1a"]["contexto"][0]["tipo"] == "enunciado"
+    # item com enunciado próprio: o compartilhado (Q1) e o do item (Q1b), depois a pergunta
+    assert [c["tipo"] for c in man["P90_Q1b"]["contexto"]] == ["enunciado", "enunciado", "pergunta"]
+    assert [c["tipo"] for c in man["P90_Q1a"]["contexto"]] == ["enunciado", "pergunta"]
     assert (ds / "recortes" / "P90_Q1a_1.png").exists()
     with Image.open(ds / "recortes" / "P90_Q1a_1.png") as im:
         assert im.size == (900, 400)
