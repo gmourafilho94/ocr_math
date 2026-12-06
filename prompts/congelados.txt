@@ -2,3 +2,5 @@
 # loop_validador.py conferem o sha256). Para congelar, depois de escolher o prompt no
 # desenvolvimento:  sha256sum prompts/leitor_vN.txt >> prompts/congelados.txt
 # Nunca edite um prompt congelado: crie leitor_vN+1.txt.
+e365e8ddc3afc161f17be95251efb82478daaadbedf0d993c376f52bbee7bd92  prompts/leitor_v1.txt   (05/12/2026: escolhido no dev; Qwen3.5-35B, Qwen3.5-9B e Qwen4-35B, sem raciocínio)
+9aa8e0f091ffe4ab4c85afebc3d1fbf853b5aeb2ae59204cf503b0fd90d699f8  prompts/nova_tentativa_v1.txt   (05/12/2026: pipeline 2, o único usado no dev)
