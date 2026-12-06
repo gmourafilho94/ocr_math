@@ -2,6 +2,9 @@
 # para as execuções já feitas seguirem reproduzíveis). Igual ao requirements-gpu.txt, exceto:
 #   transformers 5.26.0   primeira versão com Qwen4 (qwen4_moe)
 #   tiktoken              o tokenizer do Qwen4 (tokenization_qwen4.py, no repositório do modelo)
+#   xgrammar              só para passar a checagem de imports do código remoto: o tokenization_qwen4.py
+#                         importa xgrammar dentro de um método do SGLang (init_xgrammar), nunca chamado aqui,
+#                         mas o transformers varre todos os imports antes de carregar
 #
 #   uv venv -p 3.12 .venv-qwen4 && source .venv-qwen4/bin/activate
 #   uv pip install -r requirements-gpu-qwen4.txt --index-strategy unsafe-best-match
@@ -15,3 +18,4 @@ transformers==5.26.0
 accelerate==1.16.0
 huggingface_hub==2.5.0
 tiktoken==0.14.0
+xgrammar==0.2.9
