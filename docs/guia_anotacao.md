@@ -54,6 +54,11 @@ Interface em `ferramentas/label_studio.xml`.
 | Anotações auxiliares pequenas: "vai um", algarismo de substituição no cancelamento (o 3 escrito ao lado do 9 cortado), "÷3" ao lado de uma fração | omitidas; `tem_anotacao_grafica` (v3) |
 | Moldura, círculo ou sublinhado de destaque da resposta | omitidos (v3; o normalizador também tira `\boxed`/`\fbox` da saída do modelo) |
 | Seta que liga um passo ao seguinte | `\rightarrow` (v3) |
+| Matriz aumentada (escalonamento) | `\left| \begin{array}{rrrrl} 2 & 3 & -1 & -3 & = 3 \\ … \end{array} \right|` com a coluna do `=` como escrita; delimitadores como desenhados; a operação de linha (`L2 \Leftrightarrow L1`, `\frac{L2}{7}`) na mesma linha lógica da matriz |
+| Conta lateral de operação de linha | `\begin{array}{rrrrl} … \\ \hline … \end{array}`, uma linha lógica, como a conta armada |
+| Matriz inversa pelo método da identidade | `\begin{array}{rrr\|rrr} … \end{array}`, barra entre as duas metades |
+| Alternativa circulada ou escrita pelo aluno dentro da caixa | `\text{(a)}` |
+| Impresso da prova dentro da caixa de resposta | omitido; `tem_ruido` |
 | Vírgula decimal | `,` simples (`3,875`); `{,}` é equivalente para o normalizador (v3) |
 | Conjunto vazio | `\emptyset` (`\varnothing` é equivalente para o normalizador, v3) |
 | Notação errada do aluno (`\langle -4, -8y, 10z \rangle`, `\| AB \| = \langle … \rangle`, `\langle 2, 1, -1 )`) | como escrita: é conteúdo |
