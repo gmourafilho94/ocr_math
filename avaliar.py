@@ -81,13 +81,19 @@ def maior_subseq_crescente(xs: list[int]) -> int:
 
 
 SEPARADORES = {"&", "\\\\", r"\hline", r"\underline"}  # forma de armar a conta, não conteúdo
+BARRA = "<barra>"  # \hline ou \underline: a barra de resultado de uma conta armada
 
 
-def _so_conteudo(toks: list[str]) -> tuple[list[str], set[int]]:
+def _so_conteudo(toks: list[str], barra: bool = False) -> tuple[list[str], set[int]]:
     r"""Tira a estrutura que não é conteúdo do aluno, para comparar trechos de erro: '&', '\\',
     \hline, \underline, \cline{…}, \begin/\end e a especificação de colunas do array.
     Assim '582 & 16' dentro de um array casa com '582 16' numa linha solta, e '\hline 1290' com
     '\underline{1290}'. \overline fica: numa dízima ele é conteúdo (5,43\overline{7} ≠ 5,437).
+
+    Com barra=True, \hline e \underline viram o marcador BARRA (o mesmo para os dois): '\hline 1290'
+    é o RESULTADO de uma conta e só casa com um 1290 logo depois de uma barra, não com o 1290 que
+    abre a conta seguinte (P04_Q2 no Qwen4: as contas numa linha só, o 1296 do resultado e o 1290
+    da soma lado a lado).
 
     Devolve (tokens, quebras): quebras são as posições onde havia um separador antes do token,
     para que dois números de células vizinhas não pareçam um número só."""
@@ -102,6 +108,11 @@ def _so_conteudo(toks: list[str]) -> tuple[list[str], set[int]]:
                     j += 1
                 j += 1
             pula = j - i
+        elif barra and t in (r"\hline", r"\underline"):
+            quebras.add(len(out))
+            out.append(BARRA)
+            i += 2 if t == r"\underline" and i + 1 < len(toks) and toks[i + 1] == "{" else 1
+            continue
         elif t in SEPARADORES or t.startswith((r"\begin{", r"\end{")):
             pula = 1
         if pula:
@@ -152,19 +163,27 @@ def contem_escrito(seq: list[str], esc: list[str], cor: list[str], quebras: set[
 def classificar_erro(esc: list[str], cor: list[str], linha_par: list[str] | None,
                      saida: list[list[str]]) -> str:
     """Primeiro na linha emparelhada; se ela não decidir, na saída inteira (o modelo pode fundir ou
-    partir linhas, e o emparelhamento ligar a linha do erro a outra coisa)."""
-    if linha_par is not None:
-        lp, q = _so_conteudo(linha_par)
-        if contem_escrito(lp, esc, cor, q):
-            return "preservado"
-        if cor and contem(lp, cor, q):
-            return "sobrecorrigido"
-    tudo, q = _so_conteudo([t for l in saida for t in l + ["\\\\"]])
-    if contem_escrito(tudo, esc, cor, q):
-        return "preservado_fora_do_par"
-    if cor and contem(tudo, cor, q):
-        return "sobrecorrigido_fora_do_par"
+    partir linhas, e o emparelhamento ligar a linha do erro a outra coisa).
+
+    Os trechos chegam com a barra de conta (BARRA) quando o rótulo a tem. Em cada lugar, a
+    comparação estrita (com a barra) decide primeiro; só se ela não decidir vale a frouxa (sem a
+    barra), para o modelo que escreve o número certo do aluno mas arma a conta de outro jeito."""
+    esc_f, cor_f = _sem_barra(esc), _sem_barra(cor)
+    tudo = [t for l in saida for t in l + ["\\\\"]]
+    for alvo, sufixo in ((linha_par, ""), (tudo, "_fora_do_par")):
+        if alvo is None:
+            continue
+        for barra, e, c in ((True, esc, cor), (False, esc_f, cor_f)):
+            seq, q = _so_conteudo(alvo, barra=barra)
+            if contem_escrito(seq, e, c, q):
+                return "preservado" + sufixo
+            if c and contem(seq, c, q):
+                return "sobrecorrigido" + sufixo
     return "linha_ausente" if linha_par is None else "outro"
+
+
+def _sem_barra(toks: list[str]) -> list[str]:
+    return [t for t in toks if t != BARRA]
 
 
 def norm_trecho(latex: str) -> list[str]:
@@ -204,8 +223,8 @@ def avaliar_amostra(s: dict, pred: dict, rotulo: str, limiar: float) -> tuple[di
         i = n - 1
         linha_out = out_alinhada[par_de[i][0]] if i in par_de else None
         if e.get("escrito"):
-            esc = _so_conteudo(norm_trecho(e["escrito"]))[0]
-            cor = _so_conteudo(norm_trecho(e.get("correto", "")))[0]
+            esc = _so_conteudo(norm_trecho(e["escrito"]), barra=True)[0]
+            cor = _so_conteudo(norm_trecho(e.get("correto", "")), barra=True)[0]
             cls = classificar_erro(esc, cor, linha_out, out_alinhada)
         elif linha_out is None:
             cls = "linha_ausente"

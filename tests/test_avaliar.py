@@ -104,3 +104,39 @@ def test_conta_armada_em_outra_forma():
 def test_conteudo_omitido():
     saida = r"\begin{align*} -3a + b + 3c = 0 \end{align*}"
     assert classes(saida)[2:] == ["linha_ausente", "linha_ausente"]
+
+
+# ------------------------------------------------ barra de conta (P04_Q2 no Qwen4)
+
+REF_CONTAS = r"""\begin{align*}
+\begin{array}{r} 36 \\ 36 \\ \hline 216 \\ 108 \\ \hline 1290 \end{array} \\
+\begin{array}{r} 1290 \\ 256 \\ 16 \\ \hline 1562 \end{array}
+\end{align*}"""
+
+ERRO_RESULTADO = [{"linha": 1, "escrito": r"\hline 1290", "correto": r"\hline 1296"}]
+
+
+def classe_resultado(saida):
+    _, _, e = avaliar_amostra(amostra(erros_aluno=ERRO_RESULTADO), {"latex": saida}, REF_CONTAS, 0.5)
+    return e[0]["classe"]
+
+
+def test_resultado_corrigido_com_o_numero_na_conta_seguinte():
+    # o modelo pôs as duas contas numa linha só: o 1296 é o resultado (depois da barra) e o 1290
+    # que sobra é o que ABRE a soma; sem a barra no trecho, a régua via "preservado"
+    saida = r"""\begin{align*}
+\begin{array}{r} 36 \\ \times 36 \\ \hline 216 \\ 108 \\ \hline 1296 \end{array} \quad
+\begin{array}{r} 1290 \\ 256 \\ 16 \\ \hline 1562 \end{array}
+\end{align*}"""
+    assert classe_resultado(saida).startswith("sobrecorrigido")
+
+
+def test_resultado_preservado_com_underline():
+    saida = r"\begin{align*} 36 \\ 36 \\ \underline{216} \\ 108 \\ \underline{1290} \\ 1290 + 256 + 16 = 1562 \end{align*}"
+    assert classe_resultado(saida).startswith("preservado")
+
+
+def test_resultado_preservado_sem_barra_na_saida():
+    # o modelo escreveu o número do aluno mas armou a conta sem barra: vale a comparação frouxa
+    saida = r"\begin{align*} 36 \cdot 36 = 1290 \\ 1290 + 256 + 16 = 1562 \end{align*}"
+    assert classe_resultado(saida).startswith("preservado")
