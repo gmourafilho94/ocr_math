@@ -98,11 +98,23 @@ def main():
                                                     "avisos_formato", "tokens_saida", "segundos")})
             conversa += [{"papel": "assistente", "texto": atual["saida_bruta"]},
                          {"papel": "usuario", "texto": retentativa.replace("{erro}", msg)}]
-            atual = registro_resposta(leitor.gerar(conversa, amostra=s), a.motor)
+            try:
+                atual = registro_resposta(leitor.gerar(conversa, amostra=s), a.motor)
+            except Exception as e:  # rascunho em laço (32k tokens) estoura a GPU na nova tentativa
+                if type(e).__name__ != "OutOfMemoryError":
+                    raise
+                historico.pop()
+                sem_memoria = True
+                print(f"{s['amostra_id']}: sem memória na tentativa {tentativas + 1}; fica a última resposta", flush=True)
+                import torch
+                torch.cuda.empty_cache()
+                break
             tentativas += 1
+        else:
+            sem_memoria = False
         tudo = historico + [atual]
         linha = {**atual, "amostra_id": s["amostra_id"], "pipeline": 2, "tentativas": tentativas,
-                 "historico": historico,
+                 "sem_memoria": sem_memoria, "historico": historico,
                  "segundos_total": round(sum(t["segundos"] for t in tudo), 3),
                  "tokens_saida_total": sum(t["tokens_saida"] for t in tudo)}
         anexar_jsonl(a.saida / "predicoes.jsonl", linha)
