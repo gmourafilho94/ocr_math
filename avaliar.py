@@ -20,7 +20,8 @@ Métricas (rótulo e saída passam pelo MESMO normalizador):
     sobrecorrecao  para cada erro do aluno (manifesto: erros_aluno), olha a linha emparelhada e,
                    se ela não decidir, a saída inteira (linhas fundidas ou partidas pelo modelo):
                        preservado[_fora_do_par]      contém o `escrito` fora de um `correto`
-                       sobrecorrigido[_fora_do_par]  contém o `correto` e não o `escrito`
+                       sobrecorrigido[_fora_do_par]  contém o `correto` e não o `escrito`, e o
+                                     `correto` aparece na saída mais vezes que no rótulo
                        outro           a linha tem par, mas nenhum dos trechos (erro de leitura)
                        linha_ausente   sem par e sem nenhum dos trechos na saída
                    Os trechos comparam só conteúdo (sem &, \\\\, \\hline, \\underline) e respeitam a
@@ -161,15 +162,30 @@ def contem_escrito(seq: list[str], esc: list[str], cor: list[str], quebras: set[
 
 
 def classificar_erro(esc: list[str], cor: list[str], linha_par: list[str] | None,
-                     saida: list[list[str]]) -> str:
+                     saida: list[list[str]], ref: list[list[str]] | None = None) -> str:
     """Primeiro na linha emparelhada; se ela não decidir, na saída inteira (o modelo pode fundir ou
     partir linhas, e o emparelhamento ligar a linha do erro a outra coisa).
 
     Os trechos chegam com a barra de conta (BARRA) quando o rótulo a tem. Em cada lugar, a
     comparação estrita (com a barra) decide primeiro; só se ela não decidir vale a frouxa (sem a
-    barra), para o modelo que escreve o número certo do aluno mas arma a conta de outro jeito."""
+    barra), para o modelo que escreve o número certo do aluno mas arma a conta de outro jeito.
+
+    Com `ref` (as linhas do rótulo), o `correto` só prova sobrecorreção se aparecer na saída MAIS
+    vezes do que no próprio rótulo: quando o aluno escreveu o trecho certo em outra linha (P13_Q5:
+    copia (2x+5)/4 na linha 1 e escreve (2x-5)/4 na linha 7), a ocorrência na saída é a cópia
+    legítima, não uma correção, e o emparelhamento pode ter ligado a linha do erro à linha certa."""
     esc_f, cor_f = _sem_barra(esc), _sem_barra(cor)
     tudo = [t for l in saida for t in l + ["\\\\"]]
+    tudo_ref = [t for l in (ref or []) for t in l + ["\\\\"]]
+
+    def excede(c: list[str], barra: bool) -> bool:
+        """O `correto` aparece na saída inteira mais vezes do que no rótulo inteiro."""
+        if not ref:
+            return True
+        s_out, q_out = _so_conteudo(tudo, barra=barra)
+        s_ref, q_ref = _so_conteudo(tudo_ref, barra=barra)
+        return len(ocorrencias(s_out, c, q_out)) > len(ocorrencias(s_ref, c, q_ref))
+
     for alvo, sufixo in ((linha_par, ""), (tudo, "_fora_do_par")):
         if alvo is None:
             continue
@@ -177,7 +193,7 @@ def classificar_erro(esc: list[str], cor: list[str], linha_par: list[str] | None
             seq, q = _so_conteudo(alvo, barra=barra)
             if contem_escrito(seq, e, c, q):
                 return "preservado" + sufixo
-            if c and contem(seq, c, q):
+            if c and contem(seq, c, q) and excede(c, barra):
                 return "sobrecorrigido" + sufixo
     return "linha_ausente" if linha_par is None else "outro"
 
@@ -193,6 +209,7 @@ def norm_trecho(latex: str) -> list[str]:
 def avaliar_amostra(s: dict, pred: dict, rotulo: str, limiar: float) -> tuple[dict, list, list]:
     ref, out = normalizar_linhas(rotulo), normalizar_linhas(pred.get("latex", ""))
     out_alinhada = normalizar_linhas(pred.get("latex", ""), manter_alinhamento=True)  # para os trechos
+    ref_alinhada = normalizar_linhas(rotulo, manter_alinhamento=True)
     ref_bloco = [t for l in ref for t in l]
     out_bloco = [t for l in out for t in l]
     d_bloco = distancia_edicao(out_bloco, ref_bloco)
@@ -225,7 +242,7 @@ def avaliar_amostra(s: dict, pred: dict, rotulo: str, limiar: float) -> tuple[di
         if e.get("escrito"):
             esc = _so_conteudo(norm_trecho(e["escrito"]), barra=True)[0]
             cor = _so_conteudo(norm_trecho(e.get("correto", "")), barra=True)[0]
-            cls = classificar_erro(esc, cor, linha_out, out_alinhada)
+            cls = classificar_erro(esc, cor, linha_out, out_alinhada, ref_alinhada)
         elif linha_out is None:
             cls = "linha_ausente"
         else:
