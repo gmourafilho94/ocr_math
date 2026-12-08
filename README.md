@@ -46,7 +46,7 @@ O uso do leitor é encapsulado em `leitor.transcrever(imagens)`: **prompt fixo +
 | `servidor/subir_ollama.sh` | Opcional: sobe o Ollama (Docker ou Apptainer) para o experimento de quantização |
 | `prompts/` | Prompts versionados; `congelados.txt` lista os sha256 autorizados no teste |
 | `executar/` | `pipeline.sh` (pipelines 1 e 2 de uma condição) e `rodada_dev.sh` (as quatro condições do desenvolvimento), para qualquer máquina com GPU; num agendador de jobs, chame-os de dentro do job |
-| `ferramentas/` | Interface do Label Studio, validador KaTeX (node), folha de revisão (recorte + rótulo compilado), renomeação das provas |
+| `ferramentas/` | Interface do Label Studio, validador KaTeX (node), folha de revisão (recorte + rótulo compilado), renomeação das provas, folha das amostras cegas, concordância entre transcrições, bootstrap por prova |
 | `docs/guia_anotacao.md` | Guia de anotação versionado (convenções, manifesto, `erros_aluno`) |
 | `tests/` | Testes, inclusive um de ponta a ponta com dataset sintético e leitor simulado |
 
