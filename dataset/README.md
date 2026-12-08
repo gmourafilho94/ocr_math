@@ -3,6 +3,20 @@
 Nada aqui é versionado além deste README e de `provas.exemplo.csv`: são provas reais de alunos.
 O uso está autorizado no âmbito da disciplina de Deep Learning.
 
+## Obter o dataset
+
+O dataset pronto (recortes, rótulos e manifesto) fica numa pasta do Google Drive com acesso sob
+pedido: **LINK A DEFINIR**. Baixe e extraia aqui, de modo que fique:
+
+```
+dataset/manifesto.jsonl
+dataset/recortes/...
+dataset/rotulos/...
+```
+
+Os scripts (`gerar_rascunhos.py`, `loop_validador.py`, `avaliar.py`, `executar/pipeline.sh`) param
+com uma mensagem se o manifesto não existir, estiver vazio ou citar recortes e rótulos que faltam.
+
 ```
 dataset/
 ├── originais/        páginas inteiras ANONIMIZADAS (retângulo preto sólido, imagem achatada), P04_pag3.jpg

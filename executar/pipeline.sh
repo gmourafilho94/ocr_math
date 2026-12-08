@@ -26,6 +26,10 @@ EXTRA=${EXTRA:-}
 [ -n "${RACIOCINIO:-}" ] && EXTRA="${EXTRA} --raciocinio"
 P1=predicoes/${NOME}_p1
 P2=predicoes/${NOME}_p2
+[ -s dataset/manifesto.jsonl ] || {
+    echo "Dataset ausente ou vazio (dataset/manifesto.jsonl). Baixe-o e extraia em dataset/: ver dataset/README.md, seção \"Obter o dataset\"." >&2
+    exit 1
+}
 mkdir -p "${P1}" "${P2}"
 
 if command -v nvidia-smi >/dev/null; then  # uso da GPU a cada 5 s, para as horas de GPU e a memória

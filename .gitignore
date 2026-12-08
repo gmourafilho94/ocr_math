@@ -47,10 +47,6 @@ __pycache__/
 .idea/
 .DS_Store
 
-# servidor Ollama
-*.sif
-ollama.pid
-ollama_serve.log
 fumaca/
 
 # infraestrutura de quem roda e diário de trabalho: ficam só na máquina local

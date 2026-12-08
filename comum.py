@@ -92,8 +92,33 @@ def metadados_execucao(**extra) -> dict:
     return m
 
 
+COMO_OBTER = ("Baixe o dataset (link e instruções em dataset/README.md, seção \"Obter o dataset\") e "
+              "extraia o conteúdo em dataset/, de modo que exista dataset/manifesto.jsonl.")
+
+
+def checar_dataset(manifesto: Path, amostras: list[dict] | None = None):
+    """Para com uma mensagem clara se o dataset não foi colocado: manifesto ausente ou vazio, ou
+    arquivos que o manifesto cita (recortes, rótulos) faltando. O dataset não vem no repositório."""
+    manifesto = Path(manifesto)
+    if not manifesto.exists():
+        raise SystemExit(f"Dataset ausente: {manifesto} não existe.\n{COMO_OBTER}")
+    if not any(l.strip() for l in manifesto.read_text(encoding="utf-8").splitlines()):
+        raise SystemExit(f"Dataset vazio: {manifesto} não tem nenhuma amostra.\n{COMO_OBTER}")
+    if amostras is None:
+        return
+    ds = manifesto.parent
+    faltam = [c for a in amostras for c in [*a.get("recortes", []), *([a["rotulo"]] if a.get("rotulo") else [])]
+              if not (ds / c).exists()]
+    if faltam:
+        lista = "\n  ".join(faltam[:10]) + (f"\n  ... e mais {len(faltam) - 10}" if len(faltam) > 10 else "")
+        raise SystemExit(f"Dataset incompleto em {ds}: {len(faltam)} arquivo(s) citados no manifesto não "
+                         f"existem:\n  {lista}\n{COMO_OBTER}")
+
+
 def amostras_do_manifesto(manifesto: Path, split: str | None = None, ids: list[str] | None = None) -> list[dict]:
-    """Amostras utilizáveis: não em branco, não descartadas, com recortes."""
+    """Amostras utilizáveis: não em branco, não descartadas, com recortes. Antes, confere se o
+    dataset foi colocado e se os recortes e rótulos das amostras escolhidas existem."""
+    checar_dataset(manifesto)
     out = []
     for a in ler_jsonl(manifesto):
         if a.get("em_branco") or a.get("descartada") or not a.get("recortes"):
@@ -103,4 +128,9 @@ def amostras_do_manifesto(manifesto: Path, split: str | None = None, ids: list[s
         if ids and a["amostra_id"] not in ids:
             continue
         out.append(a)
+    if not out:
+        raise SystemExit(f"Nenhuma amostra utilizável em {manifesto}"
+                         + (f" no split {split}" if split else "") + (f" com os ids {ids}" if ids else "")
+                         + f".\n{COMO_OBTER}")
+    checar_dataset(manifesto, out)
     return out

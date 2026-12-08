@@ -59,7 +59,7 @@ uv pip install -r requirements.txt
 (cd ferramentas && npm install)          # validador KaTeX; ou: sudo apt install texlive-latex-extra
 python -m pytest -q tests
 
-python preparar_dataset.py export_label_studio.json     # recortes + dataset/manifesto.jsonl
+# dataset: baixar e extrair em dataset/ (ver dataset/README.md, "Obter o dataset")
 python validador.py dataset/rotulos/*.tex                # todo rótulo compila?
 ```
 
