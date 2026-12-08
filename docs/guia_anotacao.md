@@ -35,8 +35,9 @@ Interface em `ferramentas/label_studio.xml`.
 | Ambiente | `align*`, uma linha lógica por `\\`, sem `&` |
 | Vetores | `\vec{AB}` |
 | Componentes | `\langle a, b, c \rangle` |
-| Versores | `\hat{\imath}`, `\hat{\jmath}`, `\hat{k}` |
+| Versores | `\hat{\imath}`, `\hat{\jmath}`, `\hat{k}`; a marca (chapéu ou seta) como escrita — seta em versor só se o aluno desenhou seta (v3) |
 | Frações | `\frac{}{}` |
+| Sinal de menos em fração | onde o aluno escreveu: na frente (`-\frac{1}{3}`), no numerador (`\frac{-1}{3}`) ou no denominador (`\frac{1}{-3}`); o normalizador **não** iguala as formas, porque pôr o sinal no lugar errado é erro plausível do aluno (v3) |
 | Norma | `\| \cdot \|` |
 | Texto em português | `\text{...}` |
 | Unidades | exatamente como escritas (ex.: `\text{u.a}`) |
