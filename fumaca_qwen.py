@@ -2,7 +2,6 @@
 
     python fumaca_qwen.py --modelo ~/modelos/Qwen3.5-35B-A3B [--imagens a.png b.png]
     python fumaca_qwen.py --modelo ~/modelos/Qwen4-35B-A3B --codigo-remoto      (Qwen4: venv do requirements-gpu-qwen4.txt)
-    python fumaca_qwen.py --backend ollama --url http://HOST:11434     (experimento à parte)
 
 Sem --imagens, desenha duas imagens sintéticas (texto digitado, não manuscrito: o objetivo é
 testar o encanamento, não a qualidade da leitura). Com imagens reais, use recortes anonimizados.
@@ -41,9 +40,7 @@ def imagem_sintetica(texto: str, destino: Path) -> Path:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--backend", choices=["transformers", "ollama"], default="transformers")
-    ap.add_argument("--modelo", default=None, help="pasta dos pesos (transformers) ou tag (ollama)")
-    ap.add_argument("--url", default=os.environ.get("OLLAMA_URL", "http://localhost:11434"))
+    ap.add_argument("--modelo", default=None, help="pasta dos pesos")
     ap.add_argument("--imagens", nargs="*", type=Path)
     ap.add_argument("--codigo-remoto", action="store_true", help="trust_remote_code (Qwen4)")
     ap.add_argument("--saida", type=Path, default=Path("fumaca/fumaca.json"))
@@ -52,8 +49,8 @@ def main():
 
     imgs = a.imagens or [imagem_sintetica("2x + 3 = 7  =>  x = 5", a.saida.with_name("fumaca_1.png")),
                          imagem_sintetica("||<-2, 4, 1>|| = sqrt(21)", a.saida.with_name("fumaca_2.png"))]
-    modelo = a.modelo or ("qwen3.5:35b-a3b" if a.backend == "ollama" else os.environ.get("MODELO", "Qwen/Qwen3.5-35B-A3B"))
-    leitor = criar_leitor(a.backend, modelo=modelo, url=a.url, max_tokens=1024, salvar_confianca=True,
+    modelo = a.modelo or os.environ.get("MODELO", "Qwen/Qwen3.5-35B-A3B")
+    leitor = criar_leitor("transformers", modelo=modelo, max_tokens=1024, salvar_confianca=True,
                           codigo_remoto=a.codigo_remoto)
     res = {"meta": metadados_execucao(), "leitor": leitor.descricao}
     print(json.dumps(leitor.descricao, ensure_ascii=False))

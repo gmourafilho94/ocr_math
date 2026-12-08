@@ -7,8 +7,6 @@ Backends, com a mesma interface:
     transformers  OFICIAL. Pesos originais em bf16 (sem conversão nem quantização), no próprio
                   processo, com PyTorch/CUDA: a mesma pilha em que o revisor do Trabalho 2 é
                   treinado, e acesso a medidas da GPU e à confiança de cada token
-    ollama        opcional (experimento à parte): o modelo servido por um Ollama com porta
-                  aberta, GGUF quantizado. NÃO é o leitor avaliado
     simulado      sem modelo: devolve o próprio rótulo, às vezes com um erro de sintaxe, para
                   testar o encanamento (pipelines 1 e 2, avaliação) sem GPU
 
@@ -17,12 +15,10 @@ Pipeline 1: um turno (prompt fixo + recortes) = transcrever(). Pipeline 2: a mes
 mais dois turnos, a resposta anterior e a mensagem de erro do validador (gerar()).
 """
 
-import base64
 import hashlib
 import json
 import re
 import time
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -87,13 +83,6 @@ class Transcricao:
     extracao: str
     resposta: Resposta
     conversa: list
-
-
-def _http(url: str, corpo: dict | None = None, timeout: int = 1800) -> dict:
-    dados = json.dumps(corpo).encode() if corpo is not None else None
-    req = urllib.request.Request(url, data=dados, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
 
 
 # ------------------------------------------------------------------ transformers (oficial)
@@ -222,66 +211,6 @@ class LeitorTransformers(Leitor):
         return Resposta(texto, rac, n_in, n_out, seg, extra)
 
 
-# ------------------------------------------------------------------ Ollama (opcional)
-
-class LeitorOllama(Leitor):
-    """Cliente do Ollama (experimento à parte; o leitor oficial é o LeitorTransformers). Decodificação gulosa (temperature 0) e seed fixa por padrão.
-
-    num_ctx: o padrão do Ollama é pequeno; imagens + prompt + raciocínio estouram fácil e o
-    Ollama corta o INÍCIO da conversa em silêncio (some a imagem). Por isso é fixado aqui e
-    `prompt_eval_count` é gravado em toda predição para conferir.
-    """
-
-    def __init__(self, modelo: str = "qwen3.5:35b-a3b", url: str = "http://localhost:11434",
-                 raciocinio: bool = False, max_tokens: int = 4096, num_ctx: int = 32768,
-                 amostrar: bool = False, seed: int = 0):
-        self.modelo, self.url = modelo, url.rstrip("/")
-        self.raciocinio, self.max_tokens, self.num_ctx = raciocinio, max_tokens, num_ctx
-        self.amostrar, self.seed = amostrar, seed
-        self.descricao = {"backend": "ollama", "modelo": modelo, "url": self.url, "raciocinio": raciocinio,
-                          "max_tokens": max_tokens, "num_ctx": num_ctx, "amostrar": amostrar, "seed": seed,
-                          **self._identificar()}
-
-    def _identificar(self) -> dict:
-        """Versão do servidor e digest do modelo: o 'qwen3.5:35b-a3b' de hoje pode não ser o de amanhã."""
-        try:
-            versao = _http(self.url + "/api/version", timeout=10).get("version")
-            for m in _http(self.url + "/api/tags", timeout=10).get("models", []):
-                if m.get("name") == self.modelo or m.get("model") == self.modelo:
-                    d = m.get("details", {})
-                    return {"ollama": versao, "digest": m.get("digest"),
-                            "quantizacao": d.get("quantization_level"), "parametros": d.get("parameter_size")}
-            return {"ollama": versao, "digest": None, "aviso": f"{self.modelo} não está no servidor (ollama pull)"}
-        except OSError as e:
-            raise SystemExit(f"servidor Ollama inacessível em {self.url}: {e}")
-
-    def gerar(self, conversa, amostra: dict | None = None) -> Resposta:
-        msgs = []
-        for turno in conversa:
-            m = {"role": "user" if turno["papel"] == "usuario" else "assistant", "content": turno["texto"]}
-            if turno.get("imagens"):
-                m["images"] = [base64.b64encode(Path(p).read_bytes()).decode() for p in turno["imagens"]]
-            msgs.append(m)
-        opcoes = {"num_predict": self.max_tokens, "num_ctx": self.num_ctx, "seed": self.seed}
-        if self.amostrar:  # valores recomendados no cartão do modelo
-            opcoes.update(temperature=1.0 if self.raciocinio else 0.7,
-                          top_p=0.95 if self.raciocinio else 0.8, top_k=20)
-        else:
-            opcoes["temperature"] = 0
-        t0 = time.perf_counter()
-        d = _http(self.url + "/api/chat", {"model": self.modelo, "messages": msgs, "stream": False,
-                                           "think": self.raciocinio, "options": opcoes})
-        seg = time.perf_counter() - t0
-        msg = d.get("message", {})
-        texto, rac, _ = separar_raciocinio(msg.get("content") or "")
-        truncado = d.get("done_reason") == "length"
-        return Resposta(texto, msg.get("thinking") or rac, d.get("prompt_eval_count", 0), d.get("eval_count", 0),
-                        seg, {"truncado": truncado,
-                              "raciocinio_incompleto": bool(self.raciocinio and truncado and not texto.strip()),
-                              "segundos_servidor": round(d.get("total_duration", 0) / 1e9, 3),
-                              "segundos_carga": round(d.get("load_duration", 0) / 1e9, 3)})
-
-
 # ------------------------------------------------------------------ simulado
 
 class LeitorSimulado(Leitor):
@@ -308,9 +237,6 @@ def criar_leitor(backend: str, **kw):
         return LeitorTransformers(**{k: v for k, v in kw.items() if k in (
             "modelo", "raciocinio", "max_tokens", "max_pixels", "amostrar", "seed", "salvar_confianca",
             "codigo_remoto")})
-    if backend == "ollama":
-        return LeitorOllama(**{k: v for k, v in kw.items() if k in (
-            "modelo", "url", "raciocinio", "max_tokens", "num_ctx", "amostrar", "seed")})
     if backend == "simulado":
         return LeitorSimulado(**kw)
     raise ValueError(backend)

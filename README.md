@@ -37,16 +37,15 @@ O uso do leitor é encapsulado em `leitor.transcrever(imagens)`: **prompt fixo +
 | `normalizador.py` | Tokenização LaTeX, divisão em linhas lógicas e equivalências de **notação** (nunca de conteúdo, nunca dentro de `\text{}`), aplicadas igualmente a rótulos e saídas |
 | `validador.py` | Compilação (pdflatex ou KaTeX) com a mensagem de erro, fidelidade por tokens (CER, acerto exato) e a nota do Trabalho 2. Na linha de comando, checa se todos os rótulos compilam |
 | `preparar_dataset.py` | JSON do Label Studio → recortes em ordem de leitura + manifesto (prefixo do nome removido, % → pixels, duplicatas, agrupamento por questão; preserva campos do anotador) |
-| `leitor.py` | O leitor: `transcrever(imagens)` com prompt fixo. Backend oficial `transformers` (bf16, métricas de GPU e confiança por token); `ollama` como experimento opcional; `simulado` para testar o encanamento sem GPU |
+| `leitor.py` | O leitor: `transcrever(imagens)` com prompt fixo. Backend `transformers` (bf16, métricas de GPU e confiança por token); `simulado` para testar o encanamento sem GPU |
 | `gerar_rascunhos.py` | **Pipeline 1**: Qwen em lote, uma predição por linha, retomável; mede a taxa de compilação |
 | `loop_validador.py` | **Pipeline 2**: novas tentativas a partir dos mesmos rascunhos do pipeline 1 |
 | `avaliar.py` | Métricas por amostra e por linha, emparelhamento ótimo de linhas, ordem, sobrecorreção, McNemar exato, relatórios por subgrupo, custo |
 | `fumaca_qwen.py` | Teste de fumaça do leitor: carga, memória, tempo, determinismo, várias imagens, raciocínio, prompt fixo compila |
 | `fumaca_pipeline.py` | Teste de fumaça dos pipelines 1 e 2: mini-dataset sintético e rascunhos sabotados para forçar a nova tentativa; mede se a correção preservou o conteúdo |
-| `servidor/subir_ollama.sh` | Opcional: sobe o Ollama (Docker ou Apptainer) para o experimento de quantização |
 | `prompts/` | Prompts versionados; `congelados.txt` lista os sha256 autorizados no teste |
 | `executar/` | `pipeline.sh` (pipelines 1 e 2 de uma condição) e `rodada_dev.sh` (as quatro condições do desenvolvimento), para qualquer máquina com GPU; num agendador de jobs, chame-os de dentro do job |
-| `ferramentas/` | Interface do Label Studio, validador KaTeX (node), folha de revisão (recorte + rótulo compilado), renomeação das provas, folha das amostras cegas, concordância entre transcrições, bootstrap por prova |
+| `ferramentas/` | Validador KaTeX (node), folha de revisão (recorte + rótulo compilado), folha das amostras cegas, concordância entre transcrições, bootstrap por prova |
 | `docs/guia_anotacao.md` | Guia de anotação versionado (convenções, manifesto, `erros_aluno`) |
 | `tests/` | Testes, inclusive um de ponta a ponta com dataset sintético e leitor simulado |
 
@@ -73,6 +72,43 @@ python avaliar.py --split dev --pred p1=predicoes/dev_v1_p1 --pred p2=predicoes/
 ```
 
 **Disciplina do teste:** o prompt é escolhido no `dev` e congelado (`sha256sum prompts/leitor_vN.txt >> prompts/congelados.txt`). Os scripts se recusam a rodar no `teste` com um prompt não congelado.
+
+## Anotação das caixas (Label Studio)
+
+As caixas de resposta, enunciado e pergunta foram desenhadas no [Label Studio](https://labelstud.io/) sobre as páginas anonimizadas; o JSON exportado é a entrada do `preparar_dataset.py`. Instalação num ambiente à parte (Python 3.12, porque o `pip` do sistema não compilou o NumPy):
+
+```bash
+uv venv -p 3.12 ~/venvs/anotacao && source ~/venvs/anotacao/bin/activate
+uv pip install label-studio
+label-studio start --port 8080 --no-browser
+```
+
+Projeto criado com esta interface (*Settings > Labeling Interface > Code*):
+
+```xml
+<View>
+  <Image name="image" value="$image"/>
+  <RectangleLabels name="label" toName="image">
+    <Label value="conta_complementar" background="#AD8B00"/>
+    <Label value="resposta" background="#D3F261"/>
+    <Label value="enunciado" background="#389E0D"/>
+    <Label value="pergunta" background="#5CDBD3"/>
+  </RectangleLabels>
+  <TextArea name="questao" toName="image" editable="true" perRegion="true"
+            maxSubmissions="1" placeholder="questao (ex: Q5a)" rows="1"/>
+  <Choices name="marca" toName="image" perRegion="true" choice="multiple">
+    <Choice value="tem_marca_professor"/>
+    <Choice value="questao_objetiva"/>
+  </Choices>
+</View>
+```
+
+- `resposta`: a região da resposta do aluno; vira o recorte que o leitor vê. `conta_complementar`: contas fora da área da resposta, que entram depois dos recortes de resposta.
+- `enunciado` e `pergunta`: só contexto (texto da questão), nunca vão para o leitor no experimento principal.
+- `questao` (por caixa): o item a que a caixa pertence (`Q5` para o enunciado compartilhado; `Q5a`, `Q5b`… para pergunta e resposta). O manifesto agrupa as caixas por esse campo.
+- `marca`: `tem_marca_professor` (correção do professor dentro da caixa, para o relatório por subgrupo) e `questao_objetiva` (rascunho de questão objetiva).
+
+Regras de caixa e formato do JSON exportado: [docs/projeto.md §4.4](docs/projeto.md#44-label-studio) e [docs/guia_anotacao.md](docs/guia_anotacao.md).
 
 ## Métricas
 

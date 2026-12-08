@@ -10,7 +10,7 @@
 
 ## 1. Caixas no Label Studio
 
-Interface em `ferramentas/label_studio.xml`.
+Interface (configuração XML) no [README](../README.md#anotação-das-caixas-label-studio).
 
 | Rótulo | Uso |
 |---|---|

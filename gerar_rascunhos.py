@@ -46,12 +46,9 @@ def args_comuns(ap):
     ap.add_argument("--amostras", nargs="*", help="só estes amostra_id")
     ap.add_argument("--limite", type=int, help="no máximo N amostras (testes de fumaça)")
     ap.add_argument("--saida", type=Path, required=True)
-    ap.add_argument("--backend", choices=["transformers", "ollama", "simulado"], default="transformers")
+    ap.add_argument("--backend", choices=["transformers", "simulado"], default="transformers")
     ap.add_argument("--modelo", default=None,
-                    help="transformers: pasta local dos pesos (padrão $MODELO ou Qwen/Qwen3.5-35B-A3B); "
-                         "ollama: tag (padrão qwen3.5:35b-a3b)")
-    ap.add_argument("--url", default=os.environ.get("OLLAMA_URL", "http://localhost:11434"),
-                    help="só no backend ollama")
+                    help="pasta local dos pesos (padrão $MODELO ou Qwen/Qwen3.5-35B-A3B)")
     ap.add_argument("--max-pixels", type=int, default=None, help="transformers: limite de pixels por imagem")
     ap.add_argument("--salvar-confianca", action="store_true",
                     help="transformers: grava a probabilidade de cada token gerado (e da 2ª opção)")
@@ -61,7 +58,6 @@ def args_comuns(ap):
                          "(trust_remote_code; necessário no Qwen4). O sha256 de cada .py vai para o meta")
     ap.add_argument("--max-tokens", type=int, default=None,
                     help="padrão: 4096 sem raciocínio, 16384 com")
-    ap.add_argument("--num-ctx", type=int, default=32768, help="só no backend ollama")
     ap.add_argument("--amostrar", action="store_true", help="amostragem em vez de decodificação gulosa")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--motor", choices=["pdflatex", "katex"], default=None)
@@ -72,10 +68,9 @@ def criar(a):
     a.motor = a.motor or motor_padrao()
     dataset = a.manifesto.parent
     if a.modelo is None:
-        a.modelo = ("qwen3.5:35b-a3b" if a.backend == "ollama"
-                    else os.environ.get("MODELO", "Qwen/Qwen3.5-35B-A3B"))
-    return dataset, criar_leitor(a.backend, modelo=a.modelo, url=a.url, raciocinio=a.raciocinio,
-                                 max_tokens=a.max_tokens, num_ctx=a.num_ctx, max_pixels=a.max_pixels,
+        a.modelo = os.environ.get("MODELO", "Qwen/Qwen3.5-35B-A3B")
+    return dataset, criar_leitor(a.backend, modelo=a.modelo, raciocinio=a.raciocinio,
+                                 max_tokens=a.max_tokens, max_pixels=a.max_pixels,
                                  salvar_confianca=a.salvar_confianca, codigo_remoto=a.codigo_remoto,
                                  amostrar=a.amostrar, seed=a.seed, dataset=dataset)
 

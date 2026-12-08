@@ -116,6 +116,7 @@ Instalado num ambiente virtual com `uv` e Python 3.12 (ver seção 12). Configur
             maxSubmissions="1" placeholder="questao (ex: Q5a)" rows="1"/>
   <Choices name="marca" toName="image" perRegion="true" choice="multiple">
     <Choice value="tem_marca_professor"/>
+    <Choice value="questao_objetiva"/>
   </Choices>
 </View>
 ```
