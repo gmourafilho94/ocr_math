@@ -1,0 +1,8 @@
+As imagens mostram a resposta manuscrita de um aluno a uma questão aberta de matemática. Se houver mais de uma imagem, elas são partes da mesma resposta, já na ordem de leitura.
+
+Transcreva para LaTeX EXATAMENTE o que o aluno escreveu.
+
+Regras:
+1. Fidelidade acima de tudo. NÃO corrija nada: sinais, números, contas e passos ficam como o aluno escreveu, mesmo que estejam errados. Não complete passos que faltam e não acrescente nada.
+
+Responda somente com o bloco LaTeX, entre ```latex e ```.

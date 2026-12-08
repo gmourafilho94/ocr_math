@@ -43,3 +43,31 @@ def test_sem_raciocinio_nada_muda(tmp_path):
     (tmp_path / "meta_1.json").write_text(json.dumps({"leitor": {"raciocinio": False}}))
     (tmp_path / "predicoes.jsonl").write_text(json.dumps({"amostra_id": "A", "raciocinio": "", "latex": "x"}) + "\n")
     assert carregar_predicoes(tmp_path)["A"]["latex"] == "x"
+
+
+# ---- papel do prompt (ablação de 08/12) ----
+
+def test_conversa_inicial_usuario_igual_a_de_sempre():
+    from leitor import conversa_inicial
+    assert conversa_inicial("P", ["a.png"]) == [{"papel": "usuario", "imagens": ["a.png"], "texto": "P"}]
+
+
+def test_conversa_inicial_sistema_separa_prompt_e_imagens():
+    from leitor import conversa_inicial
+    c = conversa_inicial("P", ["a.png", "b.png"], "sistema")
+    assert c == [{"papel": "sistema", "texto": "P"},
+                 {"papel": "usuario", "imagens": ["a.png", "b.png"], "texto": ""}]
+
+
+def test_escada_da_ablacao_termina_no_v1():
+    """A0 ⊂ A1 ⊂ A2 ⊂ v1: cada degrau só acrescenta frases do v1, sem reescrever nenhuma."""
+    from comum import RAIZ
+    v1 = (RAIZ / "prompts" / "leitor_v1.txt").read_text(encoding="utf-8")
+    linhas_v1 = set(v1.splitlines())
+    regras_anteriores = set()
+    for nome in ("ablacao_a0", "ablacao_a1", "ablacao_a2", "leitor_v1"):
+        atual = set((RAIZ / "prompts" / f"{nome}.txt").read_text(encoding="utf-8").splitlines())
+        assert atual - linhas_v1 <= {"Transcreva para LaTeX o que o aluno escreveu."}, nome  # só o A0 tira o EXATAMENTE
+        regras = {l for l in atual if l[:2].rstrip(".").isdigit()}
+        assert regras > regras_anteriores or nome == "ablacao_a0", nome  # cada degrau acrescenta regras
+        regras_anteriores = regras

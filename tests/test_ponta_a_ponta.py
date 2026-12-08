@@ -112,3 +112,11 @@ def test_ponta_a_ponta(tmp_path, motor):
     assert r["p2"]["exato"] == 1.0 and r["p2"]["compila"] == 1.0
     assert r["p1"]["compila"] < 1.0
     assert r["p2"]["preservacao"] == 1.0
+
+    # prompt no turno de sistema: o meta registra, e o pipeline 2 refaz a mesma conversa
+    s1, s2 = tmp_path / "s1", tmp_path / "s2"
+    rodar("gerar_rascunhos.py", *comum, "--saida", str(s1), "--papel-prompt", "sistema")
+    meta = json.loads(next(s1.glob("meta_*.json")).read_text())
+    assert meta["papel_prompt"] == "sistema"
+    rodar("loop_validador.py", *comum, "--rascunhos", str(s1), "--saida", str(s2))
+    assert all(p["compila"] for p in ler_jsonl(s2 / "predicoes.jsonl"))

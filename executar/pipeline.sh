@@ -4,6 +4,7 @@
 #   MODELO=/caminho/Qwen3.5-35B-A3B SPLIT=dev NOME=dev_v1_sem_rac bash executar/pipeline.sh
 #   ... RACIOCINIO=1 ...                       raciocínio ligado
 #   ... PROMPT=prompts/leitor_v2.txt ...       outro prompt (só o pipeline 1 recebe; o 2 lê do meta)
+#   ... PAPEL=sistema ...                      prompt no turno de sistema (só o pipeline 1 recebe; o 2 lê do meta)
 #   ... EXTRA="--max-tokens 32768" ...         opções extras do leitor (as mesmas nos dois pipelines)
 #   SPLIT=teste ...                            só com prompt congelado (prompts/congelados.txt)
 #
@@ -22,6 +23,7 @@ MODELO=${MODELO:?defina MODELO (pasta dos pesos bf16 ou id do Hugging Face)}
 SPLIT=${SPLIT:?defina SPLIT=dev ou SPLIT=teste}
 NOME=${NOME:?defina NOME}
 PROMPT=${PROMPT:-prompts/leitor_v1.txt}
+PAPEL=${PAPEL:-usuario}
 EXTRA=${EXTRA:-}
 [ -n "${RACIOCINIO:-}" ] && EXTRA="${EXTRA} --raciocinio"
 P1=predicoes/${NOME}_p1
@@ -38,5 +40,5 @@ if command -v nvidia-smi >/dev/null; then  # uso da GPU a cada 5 s, para as hora
     trap 'kill $(jobs -p) 2>/dev/null' EXIT
 fi
 
-python gerar_rascunhos.py --split "${SPLIT}" --saida "${P1}" --modelo "${MODELO}" --prompt "${PROMPT}" ${EXTRA}
+python gerar_rascunhos.py --split "${SPLIT}" --saida "${P1}" --modelo "${MODELO}" --prompt "${PROMPT}" --papel-prompt "${PAPEL}" ${EXTRA}
 python loop_validador.py  --split "${SPLIT}" --rascunhos "${P1}" --saida "${P2}" --modelo "${MODELO}" ${EXTRA}

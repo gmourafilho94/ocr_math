@@ -95,6 +95,8 @@ def main():
     ap.add_argument("--prompt", type=Path, default=RAIZ / "prompts" / "leitor_v1.txt")
     ap.add_argument("--com-enunciado", action="store_true",
                     help="inclui o enunciado no prompt (experimento: pode aumentar a sobrecorreção)")
+    ap.add_argument("--papel-prompt", choices=["usuario", "sistema"], default="usuario",
+                    help="onde vai o prompt fixo: no turno do usuário, com as imagens (padrão), ou no de sistema")
     a = ap.parse_args()
     a.prompt = a.prompt.resolve()  # caminho relativo -> absoluto, para o meta
     checar_congelado(a.prompt, a.split)
@@ -106,8 +108,10 @@ def main():
 
     dataset, leitor = criar(a)
     leitor.com_prompt(a.prompt)
+    leitor.papel_prompt = a.papel_prompt
     meta = metadados_execucao(pipeline=1, split=a.split, prompt=str(a.prompt.relative_to(RAIZ)),
-                              prompt_sha256=sha256(a.prompt), com_enunciado=a.com_enunciado,
+                              prompt_sha256=sha256(a.prompt), papel_prompt=a.papel_prompt,
+                              com_enunciado=a.com_enunciado,
                               motor=a.motor, normalizador=VERSAO_NORMALIZADOR, leitor=leitor.descricao,
                               n_amostras=len(amostras))
     a.saida.mkdir(parents=True, exist_ok=True)

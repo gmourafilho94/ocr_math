@@ -1,0 +1,5 @@
+As imagens mostram a resposta manuscrita de um aluno a uma questão aberta de matemática. Se houver mais de uma imagem, elas são partes da mesma resposta, já na ordem de leitura.
+
+Transcreva para LaTeX o que o aluno escreveu.
+
+Responda somente com o bloco LaTeX, entre ```latex e ```.

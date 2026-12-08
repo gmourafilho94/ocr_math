@@ -10,7 +10,9 @@ Backends, com a mesma interface:
     simulado      sem modelo: devolve o próprio rótulo, às vezes com um erro de sintaxe, para
                   testar o encanamento (pipelines 1 e 2, avaliação) sem GPU
 
-Uma conversa é uma lista de turnos {"papel": "usuario"|"assistente", "imagens": [...], "texto": str}.
+Uma conversa é uma lista de turnos {"papel": "sistema"|"usuario"|"assistente", "imagens": [...], "texto": str}.
+O prompt fixo vai no turno do usuário, junto das imagens (padrão), ou no turno de sistema, com as
+imagens sozinhas no turno do usuário (`papel_prompt="sistema"`, ablação de 08/12).
 Pipeline 1: um turno (prompt fixo + recortes) = transcrever(). Pipeline 2: a mesma conversa com
 mais dois turnos, a resposta anterior e a mensagem de erro do validador (gerar()).
 """
@@ -60,9 +62,19 @@ def separar_raciocinio(texto: str, raciocinio: bool = False) -> tuple[str, str, 
     return texto.strip(), "", False
 
 
+def conversa_inicial(texto: str, imagens: list, papel_prompt: str = "usuario") -> list[dict]:
+    """O primeiro turno do pipeline 1 (e o começo da conversa do pipeline 2)."""
+    if papel_prompt == "usuario":
+        return [{"papel": "usuario", "imagens": list(imagens), "texto": texto}]
+    if papel_prompt == "sistema":
+        return [{"papel": "sistema", "texto": texto}, {"papel": "usuario", "imagens": list(imagens), "texto": ""}]
+    raise ValueError(papel_prompt)
+
+
 class Leitor:
     """Base: `gerar(conversa)` é implementado por cada backend; `transcrever` é o uso do projeto."""
     prompt: str = ""
+    papel_prompt: str = "usuario"
 
     def com_prompt(self, caminho: Path):
         self.prompt_caminho = Path(caminho)
@@ -71,7 +83,7 @@ class Leitor:
 
     def transcrever(self, imagens: list, amostra: dict | None = None, prefixo: str = "") -> "Transcricao":
         """Prompt fixo + recortes (em ordem) -> LaTeX. `prefixo` só para experimentos (enunciado)."""
-        conversa = [{"papel": "usuario", "imagens": list(imagens), "texto": prefixo + self.prompt}]
+        conversa = conversa_inicial(prefixo + self.prompt, imagens, self.papel_prompt)
         r = self.gerar(conversa, amostra=amostra)
         latex, extracao = extrair_latex(r.texto)
         return Transcricao(latex, extracao, r, conversa)
@@ -160,9 +172,10 @@ class LeitorTransformers(Leitor):
         from PIL import Image
         msgs = []
         for turno in conversa:
-            papel = "user" if turno["papel"] == "usuario" else "assistant"
+            papel = {"sistema": "system", "usuario": "user", "assistente": "assistant"}[turno["papel"]]
             conteudo = [{"type": "image", "image": Image.open(p).convert("RGB")} for p in turno.get("imagens", [])]
-            conteudo.append({"type": "text", "text": turno["texto"]})
+            if turno["texto"] or not conteudo:  # turno só de imagens: sem texto vazio no template
+                conteudo.append({"type": "text", "text": turno["texto"]})
             msgs.append({"role": papel, "content": conteudo})
         return msgs
 

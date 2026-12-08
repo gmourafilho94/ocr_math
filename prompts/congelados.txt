@@ -4,3 +4,6 @@
 # Nunca edite um prompt congelado: crie leitor_vN+1.txt.
 e365e8ddc3afc161f17be95251efb82478daaadbedf0d993c376f52bbee7bd92  prompts/leitor_v1.txt   (05/12/2026: escolhido no dev; Qwen3.5-35B, Qwen3.5-9B e Qwen4-35B, sem raciocínio)
 9aa8e0f091ffe4ab4c85afebc3d1fbf853b5aeb2ae59204cf503b0fd90d699f8  prompts/nova_tentativa_v1.txt   (05/12/2026: pipeline 2, o único usado no dev)
+9ba399d0c0a4a07017e0f07bd034f2b2d632c25da9d6e1bdc5d53ff117d98597  prompts/ablacao_a0.txt   (08/12/2026: ablação da escada do v1, decidida antes de rodar; reportar todos os degraus, nenhum é escolhido)
+32081d8669f872c99ce3164db63f1a754167566ef4280b01acd5f906d4ad0b48  prompts/ablacao_a1.txt   (08/12/2026: ablação da escada do v1, decidida antes de rodar; reportar todos os degraus, nenhum é escolhido)
+61e9e1ea2060f5d3a8966dc78aaf720c8effbf1c95450957503a73db1636ab8b  prompts/ablacao_a2.txt   (08/12/2026: ablação da escada do v1, decidida antes de rodar; reportar todos os degraus, nenhum é escolhido)

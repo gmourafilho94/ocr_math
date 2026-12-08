@@ -25,6 +25,7 @@ from pathlib import Path
 
 from comum import RAIZ, amostras_do_manifesto, anexar_jsonl, ler_jsonl, metadados_execucao, sha256
 from gerar_rascunhos import args_comuns, checar_congelado, criar, registro_resposta
+from leitor import conversa_inicial
 from validador import VERSAO_NORMALIZADOR
 
 
@@ -91,7 +92,8 @@ def main():
         texto1 = prompt1_txt
         if meta1.get("com_enunciado") and s.get("enunciado"):
             texto1 = f"Enunciado da questão (não transcreva): {s['enunciado']}\n\n" + prompt1_txt
-        conversa = [{"papel": "usuario", "imagens": [dataset / p for p in s["recortes"]], "texto": texto1}]
+        conversa = conversa_inicial(texto1, [dataset / p for p in s["recortes"]],
+                                    meta1.get("papel_prompt", "usuario"))
         tentativas = 1
         while tentativas < a.max_tentativas and (msg := disparou(atual, a.gatilhos)):
             historico.append({c: atual[c] for c in ("saida_bruta", "raciocinio", "latex", "compila", "erro",
