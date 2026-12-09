@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ferramentas"))
 from bootstrap_por_prova import carregar, metricas  # noqa: E402
 from comparar_transcricoes import como_align, comparar  # noqa: E402
+from compilar_com_delimitador import envolver, sem_delimitador  # noqa: E402
 
 
 def test_como_align_um_bloco_por_linha():
@@ -42,3 +43,15 @@ def test_metricas_somam_por_bloco_e_contam_fora_do_par(tmp_path):
     am, er = carregar(tmp_path)
     cer, pres, sob = metricas(am, er, "m", ["P01_Q1", "P02_Q1"])
     assert (cer, pres, sob) == (0.1, 0.5, 0.25)
+
+
+def test_sem_delimitador_so_quando_nao_ha_matematica_delimitada():
+    assert sem_delimitador(r"\vec{AB} = B - A")
+    assert not sem_delimitador(r"\begin{align*} x \end{align*}")
+    assert not sem_delimitador(r"\[ x \]")
+    assert not sem_delimitador("$x$")
+    assert not sem_delimitador("   ")
+
+
+def test_envolver_uma_linha_por_linha_do_align():
+    assert envolver("a = 1 \\\\\n\nb = 2") == "\\begin{align*}\na = 1 \\\\\nb = 2\n\\end{align*}"
