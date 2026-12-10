@@ -1,7 +1,22 @@
 """Sensibilidade da ablação: quanto compilaria se a saída sem delimitador viesse em align*.
 
-    python ferramentas/compilar_com_delimitador.py \
+Por que existe
+    Na ablação do prompt, os degraus sem a regra de formato (A0 e A1) derrubaram a compilação do
+    Qwen4 para 12%. Olhando as saídas, a leitura estava razoável: o modelo só não colocava a
+    matemática dentro de nenhum ambiente. O relatório precisava separar "não compila porque leu
+    mal" de "não compila porque esqueceu o delimitador", sem alterar o número oficial.
+
+Como foi usado
+    Não faz parte da anotação no Label Studio: roda depois, sobre as predições da ablação. O
+    número oficial ficou como encontrado, e este script deu o dado comparativo da nota do
+    relatório (relatorios/teste_ablacao/LEIAME.md): Qwen4 A0 11,6% -> 65,9%, A1 11,6% -> 61,2%;
+    9B A1 52,7% -> 73,6%; 35B S 81,4% -> 95,3%.
+
+    python ferramentas/compilar_com_delimitador.py \\
         --pred q4_a0_p1=predicoes/teste_q4_abl_a0_p1 --pred q4_a1_p1=predicoes/teste_q4_abl_a1_p1
+
+    Exemplo: a saída "\\vec{AB} = B - A" (sem delimitador, o pdflatex recusa) vira
+    "\\begin{align*} \\vec{AB} = B - A \\end{align*}" e compila.
 
 Sem a regra de formato (degraus A0 e A1), alguns modelos escrevem as linhas de matemática sem
 nenhum delimitador (`\\vec{AB} = B - A` em modo texto), e o pdflatex recusa. Isso é falha de

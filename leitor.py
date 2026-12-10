@@ -12,7 +12,7 @@ Backends, com a mesma interface:
 
 Uma conversa é uma lista de turnos {"papel": "sistema"|"usuario"|"assistente", "imagens": [...], "texto": str}.
 O prompt fixo vai no turno do usuário, junto das imagens (padrão), ou no turno de sistema, com as
-imagens sozinhas no turno do usuário (`papel_prompt="sistema"`, ablação de 08/12).
+imagens sozinhas no turno do usuário (`papel_prompt="sistema"`).
 Pipeline 1: um turno (prompt fixo + recortes) = transcrever(). Pipeline 2: a mesma conversa com
 mais dois turnos, a resposta anterior e a mensagem de erro do validador (gerar()).
 """
@@ -47,12 +47,13 @@ def extrair_latex(texto: str) -> tuple[str, str]:
 
 
 def separar_raciocinio(texto: str, raciocinio: bool = False) -> tuple[str, str, bool]:
-    """(resposta, raciocínio, raciocínio_incompleto).
+    """Separa a saída bruta em (resposta, raciocínio, raciocínio_incompleto).
 
-    Com o raciocínio ligado, o template já abre o `<think>` no prompt: a saída começa dentro do
-    raciocínio e só tem resposta depois do `</think>`. Sem ele (limite de tokens no meio do
-    raciocínio), NÃO há resposta: o texto inteiro é raciocínio, e avaliá-lo como transcrição mede
-    outra coisa (dev de 04/12: CER de 3000% e `align*` de rascunho pescados de dentro do raciocínio).
+    O leitor aceita as duas configurações do modelo: raciocínio ligado ou desligado (o padrão do
+    projeto). Com ele ligado, a saída começa dentro do `<think>` e a resposta só vem depois do
+    `</think>`; se o limite de tokens cortar antes disso, não há resposta, e o texto inteiro é
+    raciocínio: devolve resposta vazia e marca incompleto, para não avaliar rascunho de raciocínio
+    como transcrição. Com ele desligado, a saída inteira é a resposta.
     """
     if "</think>" in texto:
         r, t = texto.split("</think>", 1)
@@ -117,7 +118,7 @@ class _RegistroConfianca:
 
 
 def _identidade_pesos(modelo: str) -> dict:
-    """Hash do índice dos safetensors (ou do config): identifica os pesos sem ler 72 GB."""
+    """Hash do índice dos safetensors (ou do config): identifica os pesos sem ler os arquivos inteiros."""
     import hashlib as h
     p = Path(modelo).expanduser()
     for nome in ("model.safetensors.index.json", "config.json"):
@@ -135,6 +136,10 @@ def _identidade_codigo_remoto(modelo: str) -> dict:
 
 
 class LeitorTransformers(Leitor):
+    """Carrega o modelo com o transformers (bf16, distribuído nas GPUs disponíveis) e gera com
+    decodificação gulosa por padrão. Cada resposta leva tokens, tempo, memória e a confiança por
+    token; a descrição do leitor (versões, pesos, código remoto) vai para o meta da execução."""
+
     def __init__(self, modelo: str, raciocinio: bool = False, max_tokens: int = 4096,
                  max_pixels: int | None = None, amostrar: bool = False, seed: int = 0,
                  salvar_confianca: bool = False, codigo_remoto: bool = False):

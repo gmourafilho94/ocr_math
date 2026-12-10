@@ -153,12 +153,19 @@ def contem(seq: list[str], trecho: list[str], quebras: set[int] = frozenset()) -
 
 
 def contem_escrito(seq: list[str], esc: list[str], cor: list[str], quebras: set[int] = frozenset()) -> bool:
-    """`esc` aparece fora de qualquer ocorrência de `cor`. Necessário quando o trecho errado está
-    contido no certo: '3a + b' dentro de '-3a + b' é a versão CORRIGIDA, não a do aluno."""
-    cobertos = set()
+    """`esc` (o que o aluno escreveu) aparece em `seq` sem estar inteiro dentro de um `cor` (a forma
+    certa). Necessário quando o trecho errado está contido no certo: '3a + b' dentro de '-3a + b'
+    é a versão CORRIGIDA, não a do aluno."""
+    # posições de seq ocupadas por alguma ocorrência da forma certa
+    dentro_do_correto = set()
     for k in (ocorrencias(seq, cor, quebras) if cor else []):
-        cobertos.update(range(k, k + len(cor)))
-    return any(not set(range(k, k + len(esc))) <= cobertos for k in ocorrencias(seq, esc, quebras))
+        dentro_do_correto.update(range(k, k + len(cor)))
+    # basta uma ocorrência do escrito com pelo menos um token fora da forma certa
+    for k in ocorrencias(seq, esc, quebras):
+        posicoes = set(range(k, k + len(esc)))
+        if not posicoes <= dentro_do_correto:
+            return True
+    return False
 
 
 def classificar_erro(esc: list[str], cor: list[str], linha_par: list[str] | None,

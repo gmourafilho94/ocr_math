@@ -1,7 +1,24 @@
 """PDF para a transcrição às cegas: só os recortes de cada amostra cega, sem rótulo nem observações.
 
+Por que existe
+    Para medir se o rótulo é confiável, 20 amostras (4 do dev, 16 do teste, uma por prova) foram
+    transcritas duas vezes de forma independente: a pré-anotação e uma transcrição humana feita
+    só olhando a imagem. Para a humana ser de fato cega, quem transcreve não pode ver a
+    pré-anotação nem as observações do manifesto (que contam, por exemplo, quais erros o aluno
+    cometeu). Este script monta o material dessa transcrição com só o que é permitido ver.
+
+Como foi usado
+    Depois de marcar as caixas no Label Studio e gerar os recortes (preparar_dataset.py), uma
+    amostra de cada prova foi sorteada como cega e a pré-anotação dela foi para
+    dataset/pre_anotacao_cega/. Este script gerou dataset/revisao/cegas.pdf com as 20 amostras
+    (28 recortes). A transcrição humana foi salva em dataset/cega_humana/<id>.tex e comparada
+    depois com ferramentas/comparar_transcricoes.py.
+
     python ferramentas/folha_cegas.py                     -> dataset/revisao/cegas.pdf
     python ferramentas/folha_cegas.py --saida /tmp/x.pdf
+
+    Exemplo de página: "P08_Q2 · teste · algebra_matricial_vetorial · salvar em
+    dataset/cega_humana/P08_Q2.tex", seguido dos recortes 1, 2… da resposta.
 
 Amostra cega = tem pré-anotação em dataset/pre_anotacao_cega/<id>.tex. Uma página por amostra: id,
 split, matéria, onde salvar a transcrição (dataset/cega_humana/<id>.tex) e os recortes numerados.

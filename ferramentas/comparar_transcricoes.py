@@ -1,7 +1,26 @@
 """Compara duas pastas de transcrições (.tex por amostra): concordância entre anotadores.
 
+Por que existe
+    O CER dos modelos só faz sentido se o próprio rótulo for confiável. A forma de medir isso é
+    transcrever as mesmas amostras duas vezes, de forma independente, e ver quanto as duas
+    versões discordam: essa discordância é o "ruído" do rótulo, o piso abaixo do qual uma
+    diferença entre modelos não significa nada. O script usa a mesma régua da avaliação
+    (tokens normalizados, CER, emparelhamento de linhas), para que os números sejam comparáveis.
+
+Como foi usado
+    Nas 20 amostras cegas: transcrição humana (dataset/cega_humana/, feita com o PDF do
+    folha_cegas.py) × pré-anotação (dataset/pre_anotacao_cega/). A primeira comparação deu CER de
+    15,5%, mas cerca de 2/3 era convenção (Sarrus como bmatrix, \\hat{i}, layout de contas), não
+    leitura. Com as duas na mesma convenção (dataset/concordancia/), a discordância caiu para
+    5,2% (8/20 idênticas). As divergências de leitura que sobraram foram arbitradas à mão, e a
+    versão arbitrada virou o rótulo em dataset/rotulos/.
+
     python ferramentas/comparar_transcricoes.py dataset/cega_humana dataset/pre_anotacao_cega
     python ferramentas/comparar_transcricoes.py A B --referencia dataset/rotulos --resumo
+
+    Exemplo de saída: uma linha por amostra (id, CER, distância/tokens, nº de linhas em A e em B,
+    se A compila) e, para cada amostra, as linhas que divergem lado a lado, como uma leitura de
+    −6 numa versão e −8 na outra; no fim, o CER agregado e quantas amostras ficaram idênticas.
 
 A é tratada como referência da distância (CER = distância de edição por tokens LaTeX normalizados /
 tokens de A, no bloco inteiro, como no avaliar.py). Para cada amostra presente nas duas pastas:

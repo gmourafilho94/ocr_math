@@ -1,8 +1,23 @@
 """Folha de revisão: para cada amostra, o recorte, o rótulo COMPILADO com as linhas numeradas e as
 observações do manifesto. Serve para a validação humana apontar divergências ("Q1.1, linha 3").
 
+Por que existe
+    O rótulo é LaTeX, e conferir LaTeX cru contra uma foto é lento e deixa passar erro. Lado a lado
+    com o recorte, o rótulo compilado se lê como a folha do aluno: fica fácil ver um sinal ou um
+    número diferente. As linhas numeradas dão um endereço para a correção, e esse número é o
+    mesmo usado em erros_aluno e linhas_complementares do manifesto, que a avaliação usa para
+    achar onde está cada erro do aluno.
+
+Como foi usado
+    Fluxo de cada prova: caixas no Label Studio -> export JSON -> preparar_dataset.py (recortes e
+    manifesto) -> pré-anotação dos rótulos -> este script -> revisão humana da folha -> correções
+    no rótulo e no manifesto. Foram geradas 20 folhas (dataset/revisao/P01.pdf … P21.pdf), uma
+    por prova, e a revisão delas fechou os rótulos do dev e do teste.
+
     python ferramentas/folha_revisao.py P04            -> dataset/revisao/P04.pdf
     python ferramentas/folha_revisao.py P04 P18 --saida dataset/revisao/dev.pdf
+
+    Exemplo de correção que a folha permite: "P08 Q1.3, linha 2: falta o · depois de (−4, −8, 10)".
 
 Só entra amostra com rótulo em dataset/rotulos/ (a amostra cega, sem rótulo, fica de fora; a pasta
 pre_anotacao_cega/ nunca é lida). A numeração (1), (2)... é a das linhas lógicas do rótulo, a mesma

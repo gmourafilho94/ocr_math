@@ -1,5 +1,18 @@
 """Intervalos de confiança por bootstrap de PROVA (as amostras de um aluno não são independentes).
 
+Por que existe
+    O teste tem 129 amostras, mas só 16 provas (16 alunos). As amostras de um mesmo aluno se
+    parecem: mesma letra, mesmo tipo de erro. Um intervalo de confiança que trate as 129 como
+    independentes sai estreito demais. Aqui a unidade sorteada é a prova inteira: cada uma das
+    B reamostragens escolhe 16 provas com reposição e recalcula as métricas, e o intervalo vem
+    da variação entre essas reamostragens.
+
+Como foi usado
+    Não faz parte da anotação no Label Studio: roda depois, sobre a saída do avaliar.py. Gerou os
+    intervalos da apresentação e do relatório, por exemplo "Qwen4 × Qwen3.5-35B-A3B no CER:
+    −6,1 pp, IC95% [−10,8; −1,5]", a única diferença de CER entre modelos que exclui o zero.
+    Também foi rodado por modelo nas predições da ablação (relatorios/teste_ablacao/).
+
     python ferramentas/bootstrap_por_prova.py relatorios/teste_modelos
     python ferramentas/bootstrap_por_prova.py relatorios/teste_modelos --pipelines q9b_p1 q4_p1 q35_p1 --b 10000
 
