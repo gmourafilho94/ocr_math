@@ -49,22 +49,21 @@ Os relatórios completos (por amostra, por subgrupo, McNemar, bootstrap) ficam e
 ### O caminho de uma resposta
 
 ```
-Foto ──► recorte da resposta ──► LEITOR (VLM congelado) ──► LaTeX final
-                                      ▲                            │
-                                      └── erro do compilador ◄─────┘  VALIDADOR (código, sem IA)
-                                          (pipeline 2)
+Foto ──► recorte da resposta ──► LEITOR (VLM congelado) ──► LaTeX ──► VALIDADOR (código, sem IA)
+                                      ▲                                      │
+                                      └──── erro do compilador (pipeline 2) ◄┘
 ```
 
 - **Leitor**: um VLM pronto, sem treino. Três foram comparados: Qwen3.5-9B (denso), Qwen3.5-35B-A3B e Qwen4-35B-A3B (ambos *mixture of experts*, com ~3B de parâmetros ativos por token). Todos rodam com `transformers`, **pesos originais em bf16** (sem conversão nem quantização), decodificação gulosa (determinística), raciocínio desligado e limite de 32.768 tokens. O uso fica encapsulado em `leitor.transcrever(imagens)`: **prompt fixo + recortes → LaTeX**. Cada execução grava a identidade dos pesos, as versões das bibliotecas, a memória da GPU e a confiança de cada token gerado.
 - **Validador**: código comum, sem IA. Compila o LaTeX (pdflatex ou KaTeX) e devolve a mensagem de erro; também calcula as métricas de fidelidade.
 - **O enunciado não vai para o leitor**: saber a resposta certa provavelmente aumentaria a sobrecorreção.
 
-| Pipeline | O que muda | Treino |
-|---|---|---|
-| 1. Leitor sozinho | a foto vira o rascunho, que é a saída final | não |
-| 2. Leitor + nova tentativa | se o rascunho não compilar, a mensagem de erro volta ao leitor com a foto (até 3 tentativas no total) | não |
+| Pipeline | O que faz |
+|---|---|
+| 1. Leitor sozinho | a foto vira o rascunho, que é a saída final |
+| 2. Leitor + nova tentativa | se o rascunho não compilar, a mensagem de erro volta ao leitor com a foto (até 3 tentativas no total) |
 
-Cada pipeline muda **uma única coisa** em relação ao anterior, e todos partem do **mesmo rascunho** do leitor: o pipeline 2 lê o arquivo de predições do pipeline 1, e a primeira tentativa é literalmente a mesma.
+Os dois partem do **mesmo rascunho** do leitor: o pipeline 2 lê o arquivo de predições do pipeline 1, e a primeira tentativa é literalmente a mesma.
 
 ### Dataset
 
