@@ -5,8 +5,18 @@ O uso está autorizado no âmbito da disciplina de Deep Learning.
 
 ## Obter o dataset
 
-O dataset pronto (recortes, rótulos e manifesto) fica numa pasta do Google Drive com acesso sob
-pedido: **LINK A DEFINIR**. Baixe e extraia aqui, de modo que fique:
+O dataset pronto (recortes, rótulos e manifesto) fica no Google Drive, com acesso sob pedido:
+[solicitar acesso](https://drive.google.com/file/d/1gfO-DhCsuOwLJalcQLm5-a12GZAhQzuY/view?usp=sharing).
+Arquivo `ocr_math_dataset_2026-12-08.zip` (133 MB, sha256
+`30eee91de03de06f46b9faa60aabb5be1a9fcdc8ae0e4c6fa13a0596e0b745c5`). Na raiz do repositório:
+
+```bash
+sha256sum ocr_math_dataset_2026-12-08.zip      # confere com o acima
+unzip ocr_math_dataset_2026-12-08.zip -d dataset/
+python validador.py dataset/rotulos/*.tex      # 164/164 compilam
+```
+
+O resultado é:
 
 ```
 dataset/manifesto.jsonl
