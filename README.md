@@ -6,12 +6,11 @@ Por que a fidelidade aos erros importa: num sistema que ajuda o professor a corr
 
 Projeto da disciplina de Deep Learning da UFRN. O desenho completo está em [docs/projeto.md](docs/projeto.md).
 
-## Perguntas de pesquisa
+## Pergunta de pesquisa
 
-- **Trabalho 1** (este, concluído em 12/2026): *o quanto um VLM pronto, sem treino adicional, transcreve com fidelidade respostas manuscritas de matemática? E uma nova tentativa guiada por um validador melhora essa fidelidade sem aumentar a sobrecorreção?*
-- **Trabalho 2** (próximo): *um revisor pequeno, treinado por aprendizado por reforço (SFT + GRPO), melhora a fidelidade em relação ao VLM sozinho e ao VLM com nova tentativa, sem aumentar a sobrecorreção?*
+*O quanto um VLM pronto, sem treino adicional, transcreve com fidelidade respostas manuscritas de matemática? E uma nova tentativa guiada por um validador melhora essa fidelidade sem aumentar a sobrecorreção?*
 
-## Resultados do Trabalho 1
+## Resultados
 
 Conjunto de teste: **129 itens de questão de 16 provas reais** (um aluno por prova), com **210 erros do aluno** anotados. Três leitores, todos com o mesmo prompt, congelado antes de abrir o teste.
 
@@ -50,7 +49,7 @@ Os relatórios completos (por amostra, por subgrupo, McNemar, bootstrap) ficam e
 ### O caminho de uma resposta
 
 ```
-Foto ──► recorte da resposta ──► LEITOR (VLM congelado) ──► rascunho LaTeX ──► [Trabalho 2: revisor treinado] ──► LaTeX final
+Foto ──► recorte da resposta ──► LEITOR (VLM congelado) ──► LaTeX final
                                       ▲                            │
                                       └── erro do compilador ◄─────┘  VALIDADOR (código, sem IA)
                                           (pipeline 2)
@@ -64,8 +63,6 @@ Foto ──► recorte da resposta ──► LEITOR (VLM congelado) ──► ra
 |---|---|---|
 | 1. Leitor sozinho | a foto vira o rascunho, que é a saída final | não |
 | 2. Leitor + nova tentativa | se o rascunho não compilar, a mensagem de erro volta ao leitor com a foto (até 3 tentativas no total) | não |
-| 3. Revisor com SFT | Trabalho 2 | sim |
-| 4. Revisor com SFT + GRPO | Trabalho 2 | sim |
 
 Cada pipeline muda **uma única coisa** em relação ao anterior, e todos partem do **mesmo rascunho** do leitor: o pipeline 2 lê o arquivo de predições do pipeline 1, e a primeira tentativa é literalmente a mesma.
 
@@ -142,6 +139,14 @@ Detalhes da régua de sobrecorreção: o normalizador aplica só equivalências 
 
 Comparação pareada entre pipelines com o **teste de McNemar exato**; entre modelos, **bootstrap por prova**. Relatórios separados por respostas com mais de uma imagem, layout em colunas, marca do professor, rasuras, contas complementares e questões objetivas.
 
+## Trabalhos futuros
+
+- **Um revisor pequeno treinado.** Um modelo de texto pequeno (por exemplo, Qwen3.5-2B), que não vê a imagem e recebe o rascunho do leitor, treinado com ajuste supervisionado (SFT) e aprendizado por reforço (GRPO), usando a nota do validador como recompensa. A ideia é que ele corrija só o que é implausível como escrita, nunca o erro do aluno.
+- **Cruzar o prompt com a nova tentativa.** A ablação testou os degraus do prompt e a nova tentativa separadamente; falta ver se a nova tentativa compensa um prompt mais solto (A0, A1), que hoje falha por formato.
+- **Um VLM que anota.** Um modelo de visão e linguagem que faça a anotação para construir datasets de matemática manuscrita (caixas, transcrição e erros do aluno, com revisão humana) e que facilite a transposição para LaTeX e as inferências sobre a resolução, reduzindo o trabalho manual que foi o gargalo deste projeto.
+- **Uma régua tolerante à notação.** Separar, na métrica de sobrecorreção, o erro de leitura da diferença só de notação (`-4\hat{\imath}` × `-4i`), que hoje caem juntos em "outro".
+- **Mais alunos.** Com 16 provas no teste, só diferenças grandes entre modelos aparecem.
+
 ## Como reproduzir
 
 **Local (anotação e avaliação, sem GPU):**
@@ -175,7 +180,7 @@ python avaliar.py --split dev --pred p1=predicoes/dev_v1_p1 --pred p2=predicoes/
 | `leitor.py` | O leitor: `transcrever(imagens)` com prompt fixo. Backend `transformers` (bf16, métricas de GPU e confiança por token); `simulado` para testar o encanamento sem GPU |
 | `gerar_rascunhos.py` | **Pipeline 1**: leitor em lote, uma predição por linha, retomável; mede a taxa de compilação |
 | `loop_validador.py` | **Pipeline 2**: novas tentativas a partir dos mesmos rascunhos do pipeline 1 |
-| `validador.py` | Compilação (pdflatex ou KaTeX) com a mensagem de erro, fidelidade por tokens (CER, acerto exato) e a nota do Trabalho 2. Na linha de comando, checa se todos os rótulos compilam |
+| `validador.py` | Compilação (pdflatex ou KaTeX) com a mensagem de erro, fidelidade por tokens (CER, acerto exato) e uma nota que combina as duas (0 se não compila, senão 1 − CER). Na linha de comando, checa se todos os rótulos compilam |
 | `normalizador.py` | Tokenização LaTeX, divisão em linhas lógicas e equivalências de notação, aplicadas igualmente a rótulos e saídas |
 | `avaliar.py` | Métricas por amostra e por linha, emparelhamento ótimo de linhas, ordem, sobrecorreção, McNemar exato, relatórios por subgrupo, custo |
 | `preparar_dataset.py` | JSON do Label Studio → recortes em ordem de leitura + manifesto |
@@ -196,12 +201,11 @@ O repositório é público, mas **os dados não**: as provas são de alunos reai
 
 - Gervais, Fadeeva, Maksai. *MathWriting: A Dataset For Handwritten Mathematical Expression Recognition*. arXiv:2404.10690.
 - Seong et al. *When VLMs 'Fix' Students: Identifying and Penalizing Over-Correction in the Evaluation of Multi-line Handwritten Math OCR*. arXiv:2604.22774.
-- Shao et al. *DeepSeekMath* (origem do GRPO), 2024.
 - Lista completa em [docs/projeto.md](docs/projeto.md#16-referências).
 
 ## Como este projeto foi feito
 
-Este projeto foi desenvolvido **com IA e guiado por humano**. O código, os testes, as pré-anotações e boa parte da documentação foram escritos com o Claude (Anthropic), pelo Claude Code. As decisões foram humanas: a pergunta de pesquisa, o desenho dos experimentos, as previsões registradas antes de cada rodada, o congelamento do prompt, as decisões de como reportar cada resultado, a revisão de todos os rótulos, a anotação dos erros do aluno e as transcrições às cegas. O diário dessas decisões acompanhou todo o trabalho.
+Este projeto foi desenvolvido **com auxílio de IA e guiado por humano**. O código, os testes, as pré-anotações dos rótulos e boa parte da documentação foram escritos com o **Claude Opus 5.5** (Anthropic), pelo Claude Code. Os modelos *avaliados* são outra coisa: os três leitores Qwen (Qwen3.5-9B, Qwen3.5-35B-A3B e Qwen4-35B-A3B), que nunca participaram da anotação. As decisões foram humanas: a pergunta de pesquisa, o desenho dos experimentos, as previsões registradas antes de cada rodada, o congelamento do prompt, as decisões de como reportar cada resultado, a revisão de todos os rótulos, a anotação dos erros do aluno e as transcrições às cegas. O diário dessas decisões acompanhou todo o trabalho.
 
 ## Licença
 
