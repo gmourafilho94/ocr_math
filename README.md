@@ -204,7 +204,7 @@ O repositório é público, mas **os dados não**: as provas são de alunos reai
 
 ## Como este projeto foi feito
 
-Este projeto foi desenvolvido **com auxílio de IA e guiado por humano**. O código, os testes, as pré-anotações dos rótulos e boa parte da documentação foram escritos com o **Claude Opus 5.5** (Anthropic), pelo Claude Code. Os modelos *avaliados* são outra coisa: os três leitores Qwen (Qwen3.5-9B, Qwen3.5-35B-A3B e Qwen4-35B-A3B), que nunca participaram da anotação. As decisões foram humanas: a pergunta de pesquisa, o desenho dos experimentos, as previsões registradas antes de cada rodada, o congelamento do prompt, as decisões de como reportar cada resultado, a revisão de todos os rótulos, a anotação dos erros do aluno e as transcrições às cegas. O diário dessas decisões acompanhou todo o trabalho.
+Este projeto foi desenvolvido **com auxílio de IA e guiado por humano**. O código, os testes, as pré-anotações dos rótulos e boa parte da documentação foram escritos com o **Claude Opus 5.5** (Anthropic), pelo Claude Code. Na revisão dos erros do aluno anotados, o autor também usou o **GPT 6.2** (OpenAI) como segunda opinião. Os modelos *avaliados* são outra coisa: os três leitores Qwen (Qwen3.5-9B, Qwen3.5-35B-A3B e Qwen4-35B-A3B), que nunca participaram da anotação. As decisões foram humanas: a pergunta de pesquisa, o desenho dos experimentos, as previsões registradas antes de cada rodada, o congelamento do prompt, as decisões de como reportar cada resultado, a revisão de todos os rótulos, a anotação dos erros do aluno e as transcrições às cegas. O diário dessas decisões acompanhou todo o trabalho.
 
 ## Licença
 
